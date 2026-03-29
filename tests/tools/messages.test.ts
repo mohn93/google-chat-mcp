@@ -49,7 +49,7 @@ describe('Message Tools', () => {
     });
     expect(mockChatClient.listMessages).toHaveBeenCalledWith('spaces/s1', '2024-01-01', '2024-01-31', 50);
     const text = (result.content as any)[0].text;
-    expect(text).toContain('1 messages:');
+    expect(text).toContain('1 messages');
     expect(text).toContain('Alice');
     expect(text).toContain('hi');
   });
