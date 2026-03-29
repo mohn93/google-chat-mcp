@@ -1,4 +1,4 @@
-# @mohn93/google-chat-mcp
+# google-chat-mcp
 
 MCP server for Google Chat — manage spaces, messages, members, reactions, attachments, and GIFs through the Model Context Protocol.
 
@@ -61,14 +61,15 @@ This step is required — without it, the Chat API won't work.
 ### 2. Install & Run
 
 ```bash
-# Build from source
-npm install && npm run build
+# Run directly with npx (no install needed)
+npx google-chat-mcp --credentials-path ./credentials.json
 
-# Run with stdio transport
-node dist/index.js --credentials-path ./credentials.json
+# Or install globally
+npm install -g google-chat-mcp
+google-chat-mcp --credentials-path ./credentials.json
 
-# Run with HTTP/SSE transport
-node dist/index.js --transport http --port 3000 --credentials-path ./credentials.json
+# HTTP/SSE transport
+npx google-chat-mcp --transport http --port 3000 --credentials-path ./credentials.json
 ```
 
 On first run, your browser will open for Google authentication. Approve access and the token is cached automatically.
@@ -78,13 +79,13 @@ On first run, your browser will open for Google authentication. Approve access a
 #### Claude Code (CLI)
 
 ```bash
-claude mcp add google-chat -- node /path/to/dist/index.js --credentials-path /path/to/credentials.json
+claude mcp add google-chat -- npx google-chat-mcp --credentials-path /absolute/path/to/credentials.json
 ```
 
 Add `-s user` to make it available across all projects:
 
 ```bash
-claude mcp add google-chat -s user -- node /path/to/dist/index.js --credentials-path /path/to/credentials.json
+claude mcp add google-chat -s user -- npx google-chat-mcp --credentials-path /absolute/path/to/credentials.json
 ```
 
 #### Claude Desktop
@@ -95,11 +96,11 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 {
   "mcpServers": {
     "google-chat": {
-      "command": "node",
+      "command": "npx",
       "args": [
-        "/path/to/dist/index.js",
+        "google-chat-mcp",
         "--credentials-path",
-        "/path/to/credentials.json"
+        "/absolute/path/to/credentials.json"
       ]
     }
   }
@@ -113,11 +114,11 @@ Add to Cursor's MCP settings (Settings > MCP Servers):
 ```json
 {
   "google-chat": {
-    "command": "node",
+    "command": "npx",
     "args": [
-      "/path/to/dist/index.js",
+      "google-chat-mcp",
       "--credentials-path",
-      "/path/to/credentials.json"
+      "/absolute/path/to/credentials.json"
     ]
   }
 }
@@ -126,10 +127,10 @@ Add to Cursor's MCP settings (Settings > MCP Servers):
 #### Windsurf / Continue / Other MCP Clients
 
 Any MCP client that supports stdio transport can connect. Use:
-- **Command:** `node`
-- **Args:** `/path/to/dist/index.js --credentials-path /path/to/credentials.json`
+- **Command:** `npx`
+- **Args:** `google-chat-mcp --credentials-path /absolute/path/to/credentials.json`
 
-For HTTP/SSE clients, run the server with `--transport http --port 3000` and connect to `http://localhost:3000/sse`.
+For HTTP/SSE clients, run with `--transport http --port 3000` and connect to `http://localhost:3000/sse`.
 
 ## CLI Options
 

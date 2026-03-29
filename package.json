@@ -1,5 +1,5 @@
 {
-  "name": "@mohn93/google-chat-mcp",
+  "name": "google-chat-mcp",
   "version": "0.1.0",
   "description": "MCP server for Google Chat — spaces, messages, members, reactions, attachments",
   "type": "module",
