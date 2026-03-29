@@ -31,7 +31,7 @@ export function registerMessageTools(server: McpServer, client: GoogleChatClient
       const gifs = (m as any).attachedGifs?.length ? ' [GIF]' : '';
       const attachments = m.attachment?.length ? ` [${m.attachment.length} attachment(s)]` : '';
       const thread = m.thread?.name ? ` (thread: ${m.thread.name})` : '';
-      return `[${time}] ${senderName}: ${text}${gifs}${attachments}${thread}`;
+      return `[${time}] ${senderName}: ${text}${gifs}${attachments}${thread}\n  id: ${m.name}`;
     }));
 
     return {
