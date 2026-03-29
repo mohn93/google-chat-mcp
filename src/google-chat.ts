@@ -202,14 +202,10 @@ export class GoogleChatClient {
     return res.data;
   }
 
-  async sendMessage(spaceName: string, text: string, gifUrl?: string): Promise<chat_v1.Schema$Message> {
-    const requestBody: any = { text: text || ' ' };
-    if (gifUrl) {
-      requestBody.attachedGifs = [{ uri: gifUrl }];
-    }
+  async sendMessage(spaceName: string, text: string): Promise<chat_v1.Schema$Message> {
     const res = await this.chat.spaces.messages.create({
       parent: spaceName,
-      requestBody,
+      requestBody: { text },
     });
     return res.data;
   }
@@ -321,22 +317,6 @@ export class GoogleChatClient {
           },
         ],
       },
-    });
-    return res.data;
-  }
-
-  // GIFs
-
-  async sendGif(spaceName: string, gifUrl: string, text?: string): Promise<chat_v1.Schema$Message> {
-    const requestBody: any = {
-      attachedGifs: [{ uri: gifUrl }],
-    };
-    if (text) {
-      requestBody.text = text;
-    }
-    const res = await this.chat.spaces.messages.create({
-      parent: spaceName,
-      requestBody,
     });
     return res.data;
   }

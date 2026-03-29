@@ -12,7 +12,6 @@ import { registerMessageTools } from './tools/messages.js';
 import { registerMemberTools } from './tools/members.js';
 import { registerReactionTools } from './tools/reactions.js';
 import { registerAttachmentTools } from './tools/attachments.js';
-import { registerGifTools } from './tools/gifs.js';
 
 export function createServer(client: GoogleChatClient): McpServer {
   const server = new McpServer({
@@ -25,8 +24,6 @@ export function createServer(client: GoogleChatClient): McpServer {
   registerMemberTools(server, client);
   registerReactionTools(server, client);
   registerAttachmentTools(server, client);
-  registerGifTools(server, client);
-
   return server;
 }
 

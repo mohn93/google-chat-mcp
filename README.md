@@ -4,13 +4,12 @@ MCP server for Google Chat — manage spaces, messages, members, reactions, atta
 
 ## Features
 
-- **20 MCP tools** covering the full Google Chat API
+- **19 MCP tools** covering the full Google Chat API
 - **Spaces** — list, get, create, update, delete
 - **Messages** — list (newest first), get, send, reply to threads, update, delete
 - **Members** — list, add, remove, get user info
 - **Reactions** — add, remove
 - **Attachments** — get metadata, upload files with messages
-- **GIFs** — send native Tenor GIFs
 - **Two transports** — stdio and HTTP/SSE
 - **Automatic OAuth** — browser-based flow, token caching + auto-refresh
 - **Smart formatting** — concise human-readable responses, automatic user name resolution
@@ -128,7 +127,7 @@ For HTTP/SSE clients, run the server with `--transport http --port 3000` and con
 |------|-------------|
 | `list_messages` | List messages newest-first with sender names resolved. Supports date filtering (local timezone) and pageSize |
 | `get_message` | Get a specific message with sender name resolved |
-| `send_message` | Send a text message (optionally with an embedded GIF) |
+| `send_message` | Send a text message to a space |
 | `reply_to_thread` | Reply to an existing thread |
 | `update_message` | Update a message's text |
 | `delete_message` | Delete a message |
@@ -152,11 +151,6 @@ For HTTP/SSE clients, run the server with `--transport http --port 3000` and con
 |------|-------------|
 | `get_attachment` | Get attachment metadata and download URL |
 | `upload_attachment` | Upload a file and send it as a message |
-
-### GIFs
-| Tool | Description |
-|------|-------------|
-| `send_gif` | Send a native embedded GIF (Tenor URLs only — `media.tenor.com`) |
 
 ## OAuth Scopes
 
