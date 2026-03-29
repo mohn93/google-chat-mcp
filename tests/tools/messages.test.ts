@@ -113,4 +113,48 @@ describe('Message Tools', () => {
     const text = (result.content as any)[0].text;
     expect(text).toContain('deleted successfully');
   });
+
+  it('list_messages returns messages newest first', async () => {
+    (mockChatClient.listMessages as any).mockResolvedValue([
+      { name: 'm1', text: 'oldest', createTime: '2026-01-01T08:00:00Z', sender: { name: 'users/1', type: 'HUMAN' } },
+      { name: 'm2', text: 'newest', createTime: '2026-01-01T10:00:00Z', sender: { name: 'users/1', type: 'HUMAN' } },
+    ]);
+    (mockChatClient.getUserDisplayName as any).mockResolvedValue('Alice');
+    const result = await mcpClient.callTool({
+      name: 'list_messages',
+      arguments: { spaceName: 'spaces/s1' },
+    });
+    const text = (result.content as any)[0].text;
+    const lines = text.split('\n').filter((l: string) => l.includes('Alice'));
+    // newest should appear first
+    expect(lines[0]).toContain('newest');
+    expect(lines[1]).toContain('oldest');
+  });
+
+  it('list_messages cleans up zero-width space text', async () => {
+    (mockChatClient.listMessages as any).mockResolvedValue([
+      { name: 'm1', text: '\u200B', createTime: '2026-01-01T08:00:00Z', sender: { name: 'users/1', type: 'HUMAN' } },
+    ]);
+    (mockChatClient.getUserDisplayName as any).mockResolvedValue('Alice');
+    const result = await mcpClient.callTool({
+      name: 'list_messages',
+      arguments: { spaceName: 'spaces/s1' },
+    });
+    const text = (result.content as any)[0].text;
+    expect(text).not.toContain('\u200B');
+    expect(text).toContain('(no text)');
+  });
+
+  it('list_messages shows GIF indicator', async () => {
+    (mockChatClient.listMessages as any).mockResolvedValue([
+      { name: 'm1', text: '', createTime: '2026-01-01T08:00:00Z', sender: { name: 'users/1', type: 'HUMAN' }, attachedGifs: [{ uri: 'https://tenor.com/test.gif' }] },
+    ]);
+    (mockChatClient.getUserDisplayName as any).mockResolvedValue('Alice');
+    const result = await mcpClient.callTool({
+      name: 'list_messages',
+      arguments: { spaceName: 'spaces/s1' },
+    });
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('[GIF]');
+  });
 });

@@ -78,4 +78,52 @@ describe('Space Tools', () => {
     const text = (result.content as any)[0].text;
     expect(text).toContain('deleted successfully');
   });
+
+  it('list_spaces filters by query (case-insensitive)', async () => {
+    (mockChatClient.listSpaces as any).mockResolvedValue([
+      { name: 'spaces/s1', displayName: 'Dev Team', spaceType: 'SPACE' },
+      { name: 'spaces/s2', displayName: 'Marketing', spaceType: 'SPACE' },
+      { name: 'spaces/s3', displayName: 'Dev Ops', spaceType: 'SPACE' },
+    ]);
+    const result = await mcpClient.callTool({
+      name: 'list_spaces',
+      arguments: { query: 'dev' },
+    });
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('Dev Team');
+    expect(text).toContain('Dev Ops');
+    expect(text).not.toContain('Marketing');
+    expect(text).toContain('Found 2 spaces');
+  });
+
+  it('list_spaces filters by type', async () => {
+    (mockChatClient.listSpaces as any).mockResolvedValue([
+      { name: 'spaces/s1', displayName: 'Team', spaceType: 'SPACE' },
+      { name: 'spaces/s2', displayName: '', spaceType: 'DIRECT_MESSAGE' },
+    ]);
+    const result = await mcpClient.callTool({
+      name: 'list_spaces',
+      arguments: { type: 'DIRECT_MESSAGE' },
+    });
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('DIRECT_MESSAGE');
+    expect(text).not.toContain('Team');
+    expect(text).toContain('Found 1 spaces');
+  });
+
+  it('list_spaces combines query and type filters', async () => {
+    (mockChatClient.listSpaces as any).mockResolvedValue([
+      { name: 'spaces/s1', displayName: 'Dev Team', spaceType: 'SPACE' },
+      { name: 'spaces/s2', displayName: 'Dev Chat', spaceType: 'GROUP_CHAT' },
+      { name: 'spaces/s3', displayName: 'Marketing', spaceType: 'SPACE' },
+    ]);
+    const result = await mcpClient.callTool({
+      name: 'list_spaces',
+      arguments: { query: 'dev', type: 'SPACE' },
+    });
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('Dev Team');
+    expect(text).not.toContain('Dev Chat');
+    expect(text).not.toContain('Marketing');
+  });
 });

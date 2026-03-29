@@ -55,4 +55,12 @@ describe('Attachment Tools', () => {
     const text = (result.content as any)[0].text;
     expect(text).toContain('spaces/s1/messages/m2');
   });
+
+  it('upload_attachment works without optional text', async () => {
+    const result = await mcpClient.callTool({
+      name: 'upload_attachment',
+      arguments: { spaceName: 'spaces/s1', filePath: '/tmp/file.png' },
+    });
+    expect(mockChatClient.sendMessageWithAttachment).toHaveBeenCalledWith('spaces/s1', '/tmp/file.png', undefined);
+  });
 });
