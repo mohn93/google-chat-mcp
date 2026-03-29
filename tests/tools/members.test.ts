@@ -16,6 +16,7 @@ function createMockClient() {
     removeMember: vi.fn().mockResolvedValue(undefined),
     getUserDisplayName: vi.fn().mockResolvedValue('Alice'),
     getUserInfo: vi.fn().mockResolvedValue({ displayName: 'Alice', email: 'alice@example.com' }),
+    findDmByMemberName: vi.fn().mockResolvedValue(null),
   } as unknown as GoogleChatClient;
 }
 
@@ -73,6 +74,32 @@ describe('Member Tools', () => {
     expect(mockChatClient.removeMember).toHaveBeenCalledWith('spaces/s1/members/m1');
     const text = (result.content as any)[0].text;
     expect(text).toContain('removed successfully');
+  });
+
+  it('find_dm returns matching DM space', async () => {
+    (mockChatClient.findDmByMemberName as any).mockResolvedValue({
+      space: { name: 'spaces/dm123', spaceType: 'DIRECT_MESSAGE' },
+      memberName: 'Sana Rashed',
+    });
+    const result = await mcpClient.callTool({
+      name: 'find_dm',
+      arguments: { query: 'sana' },
+    });
+    expect(mockChatClient.findDmByMemberName).toHaveBeenCalledWith('sana');
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('Sana Rashed');
+    expect(text).toContain('spaces/dm123');
+  });
+
+  it('find_dm returns not found message when no match', async () => {
+    (mockChatClient.findDmByMemberName as any).mockResolvedValue(null);
+    const result = await mcpClient.callTool({
+      name: 'find_dm',
+      arguments: { query: 'nonexistent' },
+    });
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('No DM found');
+    expect(text).toContain('nonexistent');
   });
 
   it('get_user_info calls getUserInfo and returns JSON result', async () => {
