@@ -31,12 +31,19 @@ describe('Space Tools', () => {
     await mcpClient.connect(clientTransport);
   });
 
-  it('list_spaces calls listSpaces and returns result', async () => {
+  it('list_spaces calls listSpaces and returns concise summary', async () => {
     const result = await mcpClient.callTool({ name: 'list_spaces', arguments: {} });
-    expect(mockChatClient.listSpaces).toHaveBeenCalled();
+    expect(mockChatClient.listSpaces).toHaveBeenCalledWith(undefined);
     expect(result.content).toBeDefined();
     const text = (result.content as any)[0].text;
+    expect(text).toContain('Found 1 spaces:');
     expect(text).toContain('spaces/s1');
+    expect(text).toContain('General');
+  });
+
+  it('list_spaces passes pageSize to listSpaces', async () => {
+    await mcpClient.callTool({ name: 'list_spaces', arguments: { pageSize: 10 } });
+    expect(mockChatClient.listSpaces).toHaveBeenCalledWith(10);
   });
 
   it('get_space calls getSpace with spaceName', async () => {

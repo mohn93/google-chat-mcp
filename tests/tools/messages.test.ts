@@ -7,12 +7,22 @@ import { GoogleChatClient } from '../../src/google-chat.js';
 
 function createMockClient() {
   return {
-    listMessages: vi.fn().mockResolvedValue([{ name: 'spaces/s1/messages/m1', text: 'hi' }]),
-    getMessage: vi.fn().mockResolvedValue({ name: 'spaces/s1/messages/m1', text: 'hi' }),
+    listMessages: vi.fn().mockResolvedValue([{
+      name: 'spaces/s1/messages/m1',
+      text: 'hi',
+      sender: { name: 'users/123', type: 'HUMAN' },
+      createTime: '2024-01-15T10:30:00Z',
+    }]),
+    getMessage: vi.fn().mockResolvedValue({
+      name: 'spaces/s1/messages/m1',
+      text: 'hi',
+      sender: { name: 'users/123', type: 'HUMAN' },
+    }),
     sendMessage: vi.fn().mockResolvedValue({ name: 'spaces/s1/messages/m2', text: 'hello' }),
     replyToThread: vi.fn().mockResolvedValue({ name: 'spaces/s1/messages/m3', text: 'reply' }),
     updateMessage: vi.fn().mockResolvedValue({ name: 'spaces/s1/messages/m1', text: 'updated' }),
     deleteMessage: vi.fn().mockResolvedValue(undefined),
+    getUserDisplayName: vi.fn().mockResolvedValue('Alice'),
   } as unknown as GoogleChatClient;
 }
 
@@ -32,17 +42,27 @@ describe('Message Tools', () => {
     await mcpClient.connect(clientTransport);
   });
 
-  it('list_messages calls listMessages with all args and returns result', async () => {
+  it('list_messages calls listMessages with all args and returns concise format', async () => {
     const result = await mcpClient.callTool({
       name: 'list_messages',
       arguments: { spaceName: 'spaces/s1', startDate: '2024-01-01', endDate: '2024-01-31', pageSize: 50 },
     });
     expect(mockChatClient.listMessages).toHaveBeenCalledWith('spaces/s1', '2024-01-01', '2024-01-31', 50);
     const text = (result.content as any)[0].text;
-    expect(text).toContain('spaces/s1/messages/m1');
+    expect(text).toContain('1 messages:');
+    expect(text).toContain('Alice');
+    expect(text).toContain('hi');
   });
 
-  it('get_message calls getMessage with messageName', async () => {
+  it('list_messages uses default pageSize of 25 when not provided', async () => {
+    await mcpClient.callTool({
+      name: 'list_messages',
+      arguments: { spaceName: 'spaces/s1' },
+    });
+    expect(mockChatClient.listMessages).toHaveBeenCalledWith('spaces/s1', undefined, undefined, 25);
+  });
+
+  it('get_message calls getMessage and resolves sender display name', async () => {
     const result = await mcpClient.callTool({
       name: 'get_message',
       arguments: { messageName: 'spaces/s1/messages/m1' },
@@ -50,6 +70,8 @@ describe('Message Tools', () => {
     expect(mockChatClient.getMessage).toHaveBeenCalledWith('spaces/s1/messages/m1');
     const text = (result.content as any)[0].text;
     expect(text).toContain('hi');
+    expect(text).toContain('senderDisplayName');
+    expect(text).toContain('Alice');
   });
 
   it('send_message calls sendMessage with spaceName and text', async () => {

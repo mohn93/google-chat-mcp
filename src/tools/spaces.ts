@@ -4,9 +4,16 @@ import { GoogleChatClient } from '../google-chat.js';
 import { withErrorHandler } from './error-handler.js';
 
 export function registerSpaceTools(server: McpServer, client: GoogleChatClient): void {
-  server.tool('list_spaces', 'List all accessible Google Chat spaces', {}, withErrorHandler(async () => {
-    const spaces = await client.listSpaces();
-    return { content: [{ type: 'text', text: JSON.stringify(spaces, null, 2) }] };
+  server.tool('list_spaces', 'List all accessible Google Chat spaces', {
+    pageSize: z.number().optional().describe('Max spaces to return (default 50)'),
+  }, withErrorHandler(async ({ pageSize }) => {
+    const spaces = await client.listSpaces(pageSize);
+    const summary = spaces.map(s =>
+      `${s.name} | ${s.displayName ?? '(unnamed)'} | ${s.spaceType ?? 'UNKNOWN'}`
+    ).join('\n');
+    return {
+      content: [{ type: 'text', text: `Found ${spaces.length} spaces:\n\n${summary}` }],
+    };
   }));
 
   server.tool('get_space', 'Get details of a specific Google Chat space', {

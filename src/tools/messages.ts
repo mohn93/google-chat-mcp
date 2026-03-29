@@ -8,17 +8,48 @@ export function registerMessageTools(server: McpServer, client: GoogleChatClient
     spaceName: z.string().describe('The resource name of the space (e.g. spaces/AAAA)'),
     startDate: z.string().optional().describe('Filter start date (YYYY-MM-DD)'),
     endDate: z.string().optional().describe('Filter end date (YYYY-MM-DD)'),
-    pageSize: z.number().optional().describe('Max messages to return (default 100)'),
+    pageSize: z.number().optional().describe('Max messages to return (default 25)'),
   }, withErrorHandler(async ({ spaceName, startDate, endDate, pageSize }) => {
-    const messages = await client.listMessages(spaceName, startDate, endDate, pageSize);
-    return { content: [{ type: 'text', text: JSON.stringify(messages, null, 2) }] };
+    const messages = await client.listMessages(spaceName, startDate, endDate, pageSize ?? 25);
+
+    // Resolve sender names
+    const lines = await Promise.all(messages.map(async (m) => {
+      const senderId = m.sender?.name ?? 'unknown';
+      const senderType = m.sender?.type;
+      let senderName: string;
+      if (senderType === 'BOT') {
+        senderName = m.sender?.displayName ?? 'Bot';
+      } else {
+        senderName = await client.getUserDisplayName(senderId);
+      }
+      const time = m.createTime ? new Date(m.createTime).toLocaleTimeString() : '';
+      const text = m.text?.substring(0, 200) ?? '(no text)';
+      const attachments = m.attachment?.length ? ` [${m.attachment.length} attachment(s)]` : '';
+      const thread = m.thread?.name ? ` (thread: ${m.thread.name})` : '';
+      return `[${time}] ${senderName}: ${text}${attachments}${thread}`;
+    }));
+
+    return {
+      content: [{ type: 'text', text: `${messages.length} messages:\n\n${lines.join('\n')}` }],
+    };
   }));
 
   server.tool('get_message', 'Get a specific message from Google Chat', {
     messageName: z.string().describe('The resource name of the message'),
   }, withErrorHandler(async ({ messageName }) => {
     const message = await client.getMessage(messageName);
-    return { content: [{ type: 'text', text: JSON.stringify(message, null, 2) }] };
+    const senderId = message.sender?.name ?? 'unknown';
+    const senderType = message.sender?.type;
+    let senderName: string;
+    if (senderType === 'BOT') {
+      senderName = message.sender?.displayName ?? 'Bot';
+    } else {
+      senderName = await client.getUserDisplayName(senderId);
+    }
+
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ ...message, senderDisplayName: senderName }, null, 2) }],
+    };
   }));
 
   server.tool('send_message', 'Send a message to a Google Chat space', {
