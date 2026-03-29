@@ -329,9 +329,11 @@ export class GoogleChatClient {
 
   async sendGif(spaceName: string, gifUrl: string, text?: string): Promise<chat_v1.Schema$Message> {
     const requestBody: any = {
-      text: text || '\u200B',
       attachedGifs: [{ uri: gifUrl }],
     };
+    if (text) {
+      requestBody.text = text;
+    }
     const res = await this.chat.spaces.messages.create({
       parent: spaceName,
       requestBody,
