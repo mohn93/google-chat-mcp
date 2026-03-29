@@ -65,19 +65,32 @@ export async function authenticate(options: AuthOptions): Promise<OAuth2Client> 
     }
   }
 
-  return startBrowserFlow(client_id, client_secret, tokenPath, disableTokenSaving);
+  const redirectUris: string[] = credentialData.redirect_uris ?? [];
+  return startBrowserFlow(client_id, client_secret, redirectUris, tokenPath, disableTokenSaving);
 }
 
 async function startBrowserFlow(
   clientId: string,
   clientSecret: string,
+  redirectUris: string[],
   tokenPath: string,
   disableTokenSaving?: boolean
 ): Promise<OAuth2Client> {
   return new Promise((resolve, reject) => {
     const server = http.createServer();
 
-    server.listen(0, () => {
+    // Parse port and path from registered redirect URI, or use defaults
+    const registeredUri = redirectUris.find(u => u.startsWith('http://localhost')) ?? null;
+    let listenPort = 0; // random port
+    let callbackPath = '/callback';
+
+    if (registeredUri) {
+      const parsed = new URL(registeredUri);
+      listenPort = parseInt(parsed.port, 10) || 0;
+      callbackPath = parsed.pathname || '/callback';
+    }
+
+    server.listen(listenPort, () => {
       const address = server.address();
       if (!address || typeof address === 'string') {
         reject(new Error('Failed to start local auth server'));
@@ -85,7 +98,7 @@ async function startBrowserFlow(
       }
 
       const port = address.port;
-      const redirectUri = `http://localhost:${port}/callback`;
+      const redirectUri = registeredUri ?? `http://localhost:${port}${callbackPath}`;
       const oauth2Client = new OAuth2Client(clientId, clientSecret, redirectUri);
 
       const authUrl = oauth2Client.generateAuthUrl({
@@ -97,7 +110,7 @@ async function startBrowserFlow(
       server.on('request', async (req, res) => {
         try {
           const url = new URL(req.url!, `http://localhost:${port}`);
-          if (url.pathname !== '/callback') {
+          if (url.pathname !== callbackPath) {
             res.writeHead(404);
             res.end('Not found');
             return;
