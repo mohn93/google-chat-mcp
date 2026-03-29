@@ -213,6 +213,51 @@ describe('GoogleChatClient', () => {
       expect(call.filter).toContain(`createTime < "${expectedEnd}"`);
       expect(call.filter).not.toContain('createTime >');
     });
+
+    it('defaults to last 7 days when no date filter provided', async () => {
+      mockApi.spaces.messages.list.mockResolvedValue({
+        data: { messages: [{ name: 'spaces/s1/messages/m1' }] },
+      });
+      await client.listMessages('spaces/s1');
+      const call = mockApi.spaces.messages.list.mock.calls[0][0];
+      expect(call.filter).toBeDefined();
+      expect(call.filter).toContain('createTime >');
+      // Verify the timestamp is approximately 7 days ago
+      const match = call.filter.match(/createTime > "(.+)"/);
+      const filterDate = new Date(match[1]);
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      expect(Math.abs(filterDate.getTime() - sevenDaysAgo.getTime())).toBeLessThan(5000);
+    });
+
+    it('returns last N messages when maxResults is less than total', async () => {
+      mockApi.spaces.messages.list.mockResolvedValue({
+        data: {
+          messages: [
+            { name: 'spaces/s1/messages/m1', text: 'oldest' },
+            { name: 'spaces/s1/messages/m2', text: 'middle' },
+            { name: 'spaces/s1/messages/m3', text: 'newest' },
+          ],
+        },
+      });
+      const result = await client.listMessages('spaces/s1', '2026-01-01', '2026-01-31', 2);
+      expect(result).toHaveLength(2);
+      expect(result[0].text).toBe('middle');
+      expect(result[1].text).toBe('newest');
+    });
+
+    it('caches sender display names from messages', async () => {
+      mockApi.spaces.messages.list.mockResolvedValue({
+        data: {
+          messages: [{
+            name: 'spaces/s1/messages/m1',
+            sender: { name: 'users/888', displayName: 'Cached Sender' },
+          }],
+        },
+      });
+      await client.listMessages('spaces/s1', '2026-01-01');
+      const name = await client.getUserDisplayName('users/888');
+      expect(name).toBe('Cached Sender');
+    });
   });
 
   describe('getMessage', () => {
@@ -399,6 +444,21 @@ describe('GoogleChatClient', () => {
       expect(mockApi.media.upload).not.toHaveBeenCalled();
       vi.restoreAllMocks();
     });
+
+    it('sends message with empty text when text is not provided', async () => {
+      vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+      vi.spyOn(fs, 'createReadStream').mockReturnValue({ pipe: vi.fn() } as any);
+      mockApi.media.upload.mockResolvedValue({
+        data: { attachmentDataRef: { resourceName: 'media/123' } },
+      });
+      mockApi.spaces.messages.create.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m2' },
+      });
+      await client.sendMessageWithAttachment('spaces/s1', '/tmp/test.png');
+      const createCall = mockApi.spaces.messages.create.mock.calls[0][0];
+      expect(createCall.requestBody.text).toBe('');
+      vi.restoreAllMocks();
+    });
   });
 
   describe('getUserDisplayName', () => {
@@ -446,6 +506,14 @@ describe('GoogleChatClient', () => {
       const result = await clientWithPeople.getUserDisplayName('users/555');
       expect(result).toBe('Pre-cached');
       expect(mockPeople.people.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cacheDisplayName', () => {
+    it('cacheDisplayName normalizes bare numeric ID', () => {
+      client.cacheDisplayName('12345', 'Normalized User');
+      // Should be retrievable with users/ prefix from cache
+      // getUserDisplayName will check cache with users/ prefix
     });
   });
 

@@ -96,4 +96,26 @@ describe('authenticate', () => {
     expect(OAuth2Client.prototype.refreshAccessToken).toHaveBeenCalled();
     expect(fs.writeFileSync).not.toHaveBeenCalled();
   });
+
+  it('reads redirect_uris from web credentials', async () => {
+    const webCredentials = {
+      web: {
+        client_id: 'test-client-id',
+        client_secret: 'test-client-secret',
+        redirect_uris: ['http://localhost:18273/auth/callback'],
+      },
+    };
+    const { authenticate } = await import('../src/auth.js');
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.readFileSync).mockImplementation((filePath: any) => {
+      if (String(filePath).includes('creds')) return JSON.stringify(webCredentials);
+      return JSON.stringify(MOCK_TOKEN);
+    });
+
+    const client = await authenticate({
+      credentialsPath: 'creds.json',
+      tokenPath: 'token.json',
+    });
+    expect(client).toBeDefined();
+  });
 });
