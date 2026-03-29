@@ -23,6 +23,22 @@
   },
   "author": "mohn93",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mohn93/google-chat-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mohn93/google-chat-mcp/issues"
+  },
+  "homepage": "https://github.com/mohn93/google-chat-mcp#readme",
+  "keywords": [
+    "mcp",
+    "google-chat",
+    "model-context-protocol",
+    "claude",
+    "ai",
+    "chatbot"
+  ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "commander": "^12.0.0",
