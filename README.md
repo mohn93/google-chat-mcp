@@ -16,17 +16,47 @@ MCP server for Google Chat — manage spaces, messages, members, reactions, atta
 
 ## Setup
 
-### 1. Google Cloud Project
+### 1. Google Cloud Project & Chat API Setup
+
+#### Create Project & Enable API
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Create a new project (or select existing)
-3. Enable the **Google Chat API**
-4. Go to **APIs & Services > Credentials**
-5. Click **Create Credentials > OAuth client ID**
-6. Choose **Desktop app** or **Web application**
+3. Go to **APIs & Services > Library**
+4. Search for **"Google Chat API"** and click **Enable**
+
+#### Configure the Chat App
+
+This step is required — without it, the Chat API won't work.
+
+1. After enabling the Google Chat API, click on it to open its settings
+2. Go to the **Configuration** tab
+3. Fill in the following:
+   - **App name** — give it a name (e.g. "Chat MCP Assistant")
+   - **Avatar URL** — optional, any image URL for the app icon
+   - **Description** — a short description (e.g. "MCP server for Google Chat")
+   - **Enable Interactive features** — toggle **ON**
+   - **Functionality** — check "Receive 1:1 messages" and "Join spaces and group conversations"
+   - **Connection settings** — select "Apps Script project" (this won't actually be used, but a selection is required)
+   - **Visibility** — choose who can use the app:
+     - For personal use: select your own account
+     - For team use: select your Google Workspace domain
+4. Click **Save**
+
+#### Create OAuth Credentials
+
+1. Go to **APIs & Services > Credentials**
+2. Click **Create Credentials > OAuth client ID**
+3. If prompted, configure the **OAuth consent screen** first:
+   - Choose **Internal** (for Workspace) or **External** (for personal Gmail)
+   - Fill in app name and your email
+   - Add these scopes: `chat.spaces`, `chat.messages`, `chat.memberships`, `chat.messages.reactions`, `userinfo.profile`, `directory.readonly`
+   - Save and continue through the remaining steps
+4. Back on Credentials, click **Create Credentials > OAuth client ID**
+5. Choose **Desktop app** or **Web application**
    - If **Web application**: add `http://localhost:18273/auth/callback` as an authorized redirect URI (or any `http://localhost:{port}/{path}` — the server reads it from your credentials file)
    - If **Desktop app**: no redirect URI needed
-7. Download the JSON and save it as `credentials.json`
+6. Download the JSON and save it as `credentials.json`
 
 ### 2. Install & Run
 
