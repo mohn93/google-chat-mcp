@@ -12,6 +12,9 @@ export function registerMessageTools(server: McpServer, client: GoogleChatClient
   }, withErrorHandler(async ({ spaceName, startDate, endDate, pageSize }) => {
     const messages = await client.listMessages(spaceName, startDate, endDate, pageSize ?? 25);
 
+    // Reverse to show newest first
+    messages.reverse();
+
     // Resolve sender names
     const lines = await Promise.all(messages.map(async (m) => {
       const senderId = m.sender?.name ?? 'unknown';
@@ -23,14 +26,16 @@ export function registerMessageTools(server: McpServer, client: GoogleChatClient
         senderName = await client.getUserDisplayName(senderId);
       }
       const time = m.createTime ? new Date(m.createTime).toLocaleTimeString() : '';
-      const text = m.text?.substring(0, 200) ?? '(no text)';
+      const rawText = m.text?.replace(/\u200B/g, '').trim();
+      const text = rawText || (m.attachment?.length ? '(attachment)' : '(no text)');
+      const gifs = (m as any).attachedGifs?.length ? ' [GIF]' : '';
       const attachments = m.attachment?.length ? ` [${m.attachment.length} attachment(s)]` : '';
       const thread = m.thread?.name ? ` (thread: ${m.thread.name})` : '';
-      return `[${time}] ${senderName}: ${text}${attachments}${thread}`;
+      return `[${time}] ${senderName}: ${text}${gifs}${attachments}${thread}`;
     }));
 
     return {
-      content: [{ type: 'text', text: `${messages.length} messages:\n\n${lines.join('\n')}` }],
+      content: [{ type: 'text', text: `${messages.length} messages (newest first):\n\n${lines.join('\n')}` }],
     };
   }));
 
