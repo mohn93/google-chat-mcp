@@ -52,11 +52,12 @@ export function registerMessageTools(server: McpServer, client: GoogleChatClient
     };
   }));
 
-  server.tool('send_message', 'Send a message to a Google Chat space', {
+  server.tool('send_message', 'Send a message to a Google Chat space (optionally with a GIF)', {
     spaceName: z.string().describe('The resource name of the space'),
     text: z.string().describe('The message text to send'),
-  }, withErrorHandler(async ({ spaceName, text }) => {
-    const message = await client.sendMessage(spaceName, text);
+    gifUrl: z.string().optional().describe('Optional Tenor GIF URL to embed natively'),
+  }, withErrorHandler(async ({ spaceName, text, gifUrl }) => {
+    const message = await client.sendMessage(spaceName, text, gifUrl);
     return { content: [{ type: 'text', text: JSON.stringify(message, null, 2) }] };
   }));
 

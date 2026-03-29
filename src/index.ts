@@ -12,6 +12,7 @@ import { registerMessageTools } from './tools/messages.js';
 import { registerMemberTools } from './tools/members.js';
 import { registerReactionTools } from './tools/reactions.js';
 import { registerAttachmentTools } from './tools/attachments.js';
+import { registerGifTools } from './tools/gifs.js';
 
 export function createServer(client: GoogleChatClient): McpServer {
   const server = new McpServer({
@@ -24,6 +25,7 @@ export function createServer(client: GoogleChatClient): McpServer {
   registerMemberTools(server, client);
   registerReactionTools(server, client);
   registerAttachmentTools(server, client);
+  registerGifTools(server, client);
 
   return server;
 }
@@ -37,6 +39,7 @@ async function main() {
     .option('--credentials-path <path>', 'Path to OAuth credentials file', './credentials.json')
     .option('--token-path <path>', 'Path to token file', './token.json')
     .option('--disable-token-saving', 'Do not persist tokens to disk', false)
+    .option('--tenor-api-key <key>', 'Tenor API key for GIF search (free from Google Cloud Console)')
     .parse();
 
   const opts = program.opts();
@@ -47,7 +50,7 @@ async function main() {
     disableTokenSaving: opts.disableTokenSaving,
   });
 
-  const client = GoogleChatClient.fromAuth(auth);
+  const client = GoogleChatClient.fromAuth(auth, opts.tenorApiKey);
   const server = createServer(client);
 
   if (opts.transport === 'http') {

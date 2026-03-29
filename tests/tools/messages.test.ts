@@ -79,7 +79,7 @@ describe('Message Tools', () => {
       name: 'send_message',
       arguments: { spaceName: 'spaces/s1', text: 'hello' },
     });
-    expect(mockChatClient.sendMessage).toHaveBeenCalledWith('spaces/s1', 'hello');
+    expect(mockChatClient.sendMessage).toHaveBeenCalledWith('spaces/s1', 'hello', undefined);
     const text = (result.content as any)[0].text;
     expect(text).toContain('spaces/s1/messages/m2');
   });
