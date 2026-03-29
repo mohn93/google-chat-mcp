@@ -43,6 +43,20 @@ export function registerMemberTools(server: McpServer, client: GoogleChatClient)
     return { content: [{ type: 'text', text: `Member ${memberName} removed successfully.` }] };
   }));
 
+  server.tool('find_dm', 'Find a direct message space by searching for a person\'s name. Searches through all DMs to find one with a matching member.', {
+    query: z.string().describe('Person\'s name to search for (case-insensitive, partial match)'),
+  }, withErrorHandler(async ({ query }) => {
+    const result = await client.findDmByMemberName(query);
+    if (!result) {
+      return {
+        content: [{ type: 'text', text: `No DM found with a member matching "${query}". You may not have an existing DM with this person.` }],
+      };
+    }
+    return {
+      content: [{ type: 'text', text: `Found DM with ${result.memberName}:\n\nSpace: ${result.space.name}` }],
+    };
+  }));
+
   server.tool('get_user_info', 'Get display name and contact info for a Google Chat user', {
     userId: z.string().describe('The user ID (e.g. users/12345 or just 12345)'),
   }, withErrorHandler(async ({ userId }) => {

@@ -106,6 +106,29 @@ export class GoogleChatClient {
     return spaces;
   }
 
+  async findDmByMemberName(query: string): Promise<{ space: chat_v1.Schema$Space; memberName: string } | null> {
+    const q = query.toLowerCase();
+    const allSpaces = await this.listSpaces(500);
+    const dms = allSpaces.filter(s => s.spaceType === 'DIRECT_MESSAGE');
+
+    for (const dm of dms) {
+      if (!dm.name) continue;
+      try {
+        const members = await this.listMembers(dm.name, 10);
+        for (const m of members) {
+          if (!m.member?.name || m.member?.type === 'BOT') continue;
+          const displayName = await this.getUserDisplayName(m.member.name);
+          if (displayName.toLowerCase().includes(q)) {
+            return { space: dm, memberName: displayName };
+          }
+        }
+      } catch {
+        // Skip DMs we can't access
+      }
+    }
+    return null;
+  }
+
   async getSpace(name: string): Promise<chat_v1.Schema$Space> {
     const res = await this.chat.spaces.get({ name });
     return res.data;
