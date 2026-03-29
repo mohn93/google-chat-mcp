@@ -23,8 +23,15 @@ export class GoogleChatClient {
     return new GoogleChatClient(chat, people);
   }
 
+  /** Cache a display name learned from Chat API responses (members, message senders) */
+  cacheDisplayName(userId: string, displayName: string): void {
+    const id = userId.startsWith('users/') ? userId : `users/${userId}`;
+    if (displayName && displayName !== id) {
+      this.displayNameCache.set(id, displayName);
+    }
+  }
+
   async getUserDisplayName(userId: string): Promise<string> {
-    // userId is like "users/12345" — extract the numeric part
     const id = userId.startsWith('users/') ? userId : `users/${userId}`;
 
     if (this.displayNameCache.has(id)) {
@@ -32,19 +39,20 @@ export class GoogleChatClient {
     }
 
     if (!this.people) {
-      return id; // No People API available, return raw ID
+      return id;
     }
 
     try {
       const res = await this.people.people.get({
         resourceName: `people/${id.replace('users/', '')}`,
         personFields: 'names,emailAddresses,photos',
+        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
       });
       const name = res.data.names?.[0]?.displayName ?? id;
       this.displayNameCache.set(id, name);
       return name;
     } catch {
-      this.displayNameCache.set(id, id); // Cache failures too
+      this.displayNameCache.set(id, id);
       return id;
     }
   }
@@ -60,6 +68,7 @@ export class GoogleChatClient {
       const res = await this.people.people.get({
         resourceName: `people/${id.replace('users/', '')}`,
         personFields: 'names,emailAddresses,photos',
+        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
       });
       const displayName = res.data.names?.[0]?.displayName ?? id;
       const email = res.data.emailAddresses?.[0]?.value ?? undefined;
@@ -153,7 +162,15 @@ export class GoogleChatClient {
         pageToken,
         filter,
       });
-      if (res.data.messages) messages.push(...res.data.messages);
+      if (res.data.messages) {
+        // Cache sender display names from Chat API
+        for (const m of res.data.messages) {
+          if (m.sender?.name && m.sender?.displayName) {
+            this.cacheDisplayName(m.sender.name, m.sender.displayName);
+          }
+        }
+        messages.push(...res.data.messages);
+      }
       pageToken = res.data.nextPageToken ?? undefined;
     } while (pageToken && messages.length < pageSize);
 
@@ -205,7 +222,15 @@ export class GoogleChatClient {
         pageSize: Math.min(pageSize - members.length, 100),
         pageToken,
       });
-      if (res.data.memberships) members.push(...res.data.memberships);
+      if (res.data.memberships) {
+        // Cache display names from Chat API responses
+        for (const m of res.data.memberships) {
+          if (m.member?.name && m.member?.displayName) {
+            this.cacheDisplayName(m.member.name, m.member.displayName);
+          }
+        }
+        members.push(...res.data.memberships);
+      }
       pageToken = res.data.nextPageToken ?? undefined;
     } while (pageToken && members.length < pageSize);
     return members;

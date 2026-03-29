@@ -409,6 +409,7 @@ describe('GoogleChatClient', () => {
       expect(mockPeople.people.get).toHaveBeenCalledWith({
         resourceName: 'people/12345',
         personFields: 'names,emailAddresses,photos',
+        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
       });
     });
 
@@ -421,6 +422,7 @@ describe('GoogleChatClient', () => {
       expect(mockPeople.people.get).toHaveBeenCalledWith({
         resourceName: 'people/12345',
         personFields: 'names,emailAddresses,photos',
+        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
       });
     });
 
@@ -470,6 +472,7 @@ describe('GoogleChatClient', () => {
       expect(mockPeople.people.get).toHaveBeenCalledWith({
         resourceName: 'people/12345',
         personFields: 'names,emailAddresses,photos',
+        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
       });
     });
 

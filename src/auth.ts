@@ -10,6 +10,7 @@ const SCOPES = [
   'https://www.googleapis.com/auth/chat.memberships',
   'https://www.googleapis.com/auth/chat.messages.reactions',
   'https://www.googleapis.com/auth/userinfo.profile',
+  'https://www.googleapis.com/auth/directory.readonly',
 ];
 
 export interface AuthOptions {
