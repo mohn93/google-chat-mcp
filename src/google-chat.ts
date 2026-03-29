@@ -152,10 +152,10 @@ export class GoogleChatClient {
     let pageToken: string | undefined;
     let filter: string | undefined;
 
-    // If no date filter and no maxResults, default to last 24 hours to avoid fetching entire history
-    if (!startDate && !endDate && !maxResults) {
-      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      filter = `createTime > "${yesterday.toISOString()}"`;
+    // If no date filter, default to last 7 days to avoid paginating through entire history
+    if (!startDate && !endDate) {
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      filter = `createTime > "${weekAgo.toISOString()}"`;
     } else if (startDate || endDate) {
       const parts: string[] = [];
       if (startDate) {
