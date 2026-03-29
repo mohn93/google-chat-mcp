@@ -1,6 +1,6 @@
 {
   "name": "google-chat-mcp",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "MCP server for Google Chat — spaces, messages, members, reactions, attachments",
   "type": "module",
   "main": "dist/index.js",
