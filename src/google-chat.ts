@@ -155,11 +155,13 @@ export class GoogleChatClient {
     if (startDate || endDate) {
       const parts: string[] = [];
       if (startDate) {
-        const start = new Date(startDate + 'T00:00:00Z');
+        // Parse as local time (midnight local), then convert to UTC for the API
+        const start = new Date(startDate + 'T00:00:00');
         parts.push(`createTime > "${start.toISOString()}"`);
       }
       if (endDate) {
-        const end = new Date(endDate + 'T23:59:59Z');
+        // Parse as local time (end of day local), then convert to UTC for the API
+        const end = new Date(endDate + 'T23:59:59');
         parts.push(`createTime < "${end.toISOString()}"`);
       }
       filter = parts.join(' AND ');

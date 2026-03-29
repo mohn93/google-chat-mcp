@@ -190,14 +190,17 @@ describe('GoogleChatClient', () => {
       expect(result[0].text).toBe('hello');
     });
 
-    it('applies date filters', async () => {
+    it('applies date filters using local time', async () => {
       mockApi.spaces.messages.list.mockResolvedValue({
         data: { messages: [{ name: 'spaces/s1/messages/m1' }] },
       });
       await client.listMessages('spaces/s1', '2026-01-01', '2026-01-31');
       const call = mockApi.spaces.messages.list.mock.calls[0][0];
-      expect(call.filter).toContain('createTime > "2026-01-01T00:00:00.000Z"');
-      expect(call.filter).toContain('createTime < "2026-01-31T23:59:59.000Z"');
+      // Dates are parsed as local time, then converted to UTC ISO string
+      const expectedStart = new Date('2026-01-01T00:00:00').toISOString();
+      const expectedEnd = new Date('2026-01-31T23:59:59').toISOString();
+      expect(call.filter).toContain(`createTime > "${expectedStart}"`);
+      expect(call.filter).toContain(`createTime < "${expectedEnd}"`);
     });
 
     it('applies endDate-only filter', async () => {
@@ -206,7 +209,8 @@ describe('GoogleChatClient', () => {
       });
       await client.listMessages('spaces/s1', undefined, '2026-01-31');
       const call = mockApi.spaces.messages.list.mock.calls[0][0];
-      expect(call.filter).toContain('createTime < "2026-01-31T23:59:59.000Z"');
+      const expectedEnd = new Date('2026-01-31T23:59:59').toISOString();
+      expect(call.filter).toContain(`createTime < "${expectedEnd}"`);
       expect(call.filter).not.toContain('createTime >');
     });
   });

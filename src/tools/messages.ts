@@ -4,10 +4,10 @@ import { GoogleChatClient } from '../google-chat.js';
 import { withErrorHandler } from './error-handler.js';
 
 export function registerMessageTools(server: McpServer, client: GoogleChatClient): void {
-  server.tool('list_messages', 'List messages in a Google Chat space with optional date filtering', {
+  server.tool('list_messages', 'List messages in a Google Chat space (newest first). Dates are in local time.', {
     spaceName: z.string().describe('The resource name of the space (e.g. spaces/AAAA)'),
-    startDate: z.string().optional().describe('Filter start date (YYYY-MM-DD)'),
-    endDate: z.string().optional().describe('Filter end date (YYYY-MM-DD)'),
+    startDate: z.string().optional().describe('Filter start date in local time (YYYY-MM-DD)'),
+    endDate: z.string().optional().describe('Filter end date in local time (YYYY-MM-DD)'),
     pageSize: z.number().optional().describe('Max messages to return (default 25)'),
   }, withErrorHandler(async ({ spaceName, startDate, endDate, pageSize }) => {
     const messages = await client.listMessages(spaceName, startDate, endDate, pageSize ?? 25);
