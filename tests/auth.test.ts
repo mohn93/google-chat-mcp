@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
+import { OAuth2Client } from 'google-auth-library';
 
 vi.mock('fs');
 vi.mock('open', () => ({ default: vi.fn() }));
@@ -57,19 +58,32 @@ describe('authenticate', () => {
   });
 
   it('does not write token when disableTokenSaving is true', async () => {
+    const refreshedCredentials = {
+      access_token: 'refreshed-access-token',
+      refresh_token: 'test-refresh-token',
+      expiry_date: Date.now() + 3600000,
+    };
+    vi.spyOn(OAuth2Client.prototype, 'refreshAccessToken').mockResolvedValue({
+      credentials: refreshedCredentials,
+      res: null as any,
+    });
+
     const { authenticate } = await import('../src/auth.js');
     vi.mocked(fs.existsSync).mockReturnValue(true);
     vi.mocked(fs.readFileSync).mockImplementation((filePath: any) => {
       if (String(filePath).includes('creds')) return JSON.stringify(MOCK_CREDENTIALS);
-      return JSON.stringify(MOCK_TOKEN);
+      return JSON.stringify(EXPIRED_TOKEN);
     });
 
-    await authenticate({
+    const client = await authenticate({
       credentialsPath: 'creds.json',
       tokenPath: 'token.json',
       disableTokenSaving: true,
     });
 
+    expect(client).toBeDefined();
+    expect(client.credentials.access_token).toBe('refreshed-access-token');
+    expect(OAuth2Client.prototype.refreshAccessToken).toHaveBeenCalled();
     expect(fs.writeFileSync).not.toHaveBeenCalled();
   });
 });
