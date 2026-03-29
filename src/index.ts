@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { Command } from 'commander';
 import express from 'express';
+import { fileURLToPath } from 'url';
 import { authenticate } from './auth.js';
 import { GoogleChatClient } from './google-chat.js';
 import { registerSpaceTools } from './tools/spaces.js';
@@ -52,18 +53,22 @@ async function main() {
   if (opts.transport === 'http') {
     const app = express();
     const port = parseInt(opts.port, 10);
-    let sseTransport: SSEServerTransport;
+    const transports = new Map<string, SSEServerTransport>();
 
     app.get('/sse', async (_req, res) => {
-      sseTransport = new SSEServerTransport('/message', res);
-      await server.connect(sseTransport);
+      const transport = new SSEServerTransport('/message', res);
+      transports.set(transport.sessionId, transport);
+      res.on('close', () => transports.delete(transport.sessionId));
+      await server.connect(transport);
     });
 
     app.post('/message', async (req, res) => {
-      if (sseTransport) {
-        await sseTransport.handlePostMessage(req, res);
+      const sessionId = req.query.sessionId as string;
+      const transport = transports.get(sessionId);
+      if (transport) {
+        await transport.handlePostMessage(req, res);
       } else {
-        res.status(503).json({ error: 'No active SSE connection' });
+        res.status(400).json({ error: 'Invalid or missing session ID' });
       }
     });
 
@@ -78,12 +83,9 @@ async function main() {
   }
 }
 
-const isDirectRun =
-  typeof process !== 'undefined' &&
-  process.argv[1] &&
-  (process.argv[1].endsWith('/index.js') || process.argv[1].endsWith('/index.ts'));
+const __filename = fileURLToPath(import.meta.url);
 
-if (isDirectRun) {
+if (process.argv[1] === __filename) {
   main().catch((err) => {
     console.error('Fatal error:', err.message);
     process.exit(1);
