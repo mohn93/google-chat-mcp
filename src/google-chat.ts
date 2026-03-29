@@ -147,35 +147,39 @@ export class GoogleChatClient {
   }
 
   // Messages
-  async listMessages(spaceName: string, startDate?: string, endDate?: string, pageSize: number = 100): Promise<chat_v1.Schema$Message[]> {
+  async listMessages(spaceName: string, startDate?: string, endDate?: string, maxResults?: number): Promise<chat_v1.Schema$Message[]> {
     const messages: chat_v1.Schema$Message[] = [];
     let pageToken: string | undefined;
     let filter: string | undefined;
 
-    if (startDate || endDate) {
+    // If no date filter and no maxResults, default to last 24 hours to avoid fetching entire history
+    if (!startDate && !endDate && !maxResults) {
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      filter = `createTime > "${yesterday.toISOString()}"`;
+    } else if (startDate || endDate) {
       const parts: string[] = [];
       if (startDate) {
-        // Parse as local time (midnight local), then convert to UTC for the API
         const start = new Date(startDate + 'T00:00:00');
         parts.push(`createTime > "${start.toISOString()}"`);
       }
       if (endDate) {
-        // Parse as local time (end of day local), then convert to UTC for the API
         const end = new Date(endDate + 'T23:59:59');
         parts.push(`createTime < "${end.toISOString()}"`);
       }
       filter = parts.join(' AND ');
     }
 
+    // Fetch all matching messages (API returns oldest first)
+    // Cap at 500 to prevent runaway fetching
+    const fetchLimit = 500;
     do {
       const res = await this.chat.spaces.messages.list({
         parent: spaceName,
-        pageSize: Math.min(pageSize - messages.length, 100),
+        pageSize: 100,
         pageToken,
         filter,
       });
       if (res.data.messages) {
-        // Cache sender display names from Chat API
         for (const m of res.data.messages) {
           if (m.sender?.name && m.sender?.displayName) {
             this.cacheDisplayName(m.sender.name, m.sender.displayName);
@@ -184,8 +188,12 @@ export class GoogleChatClient {
         messages.push(...res.data.messages);
       }
       pageToken = res.data.nextPageToken ?? undefined;
-    } while (pageToken && messages.length < pageSize);
+    } while (pageToken && messages.length < fetchLimit);
 
+    // Return the last N messages (newest) if maxResults is specified
+    if (maxResults && messages.length > maxResults) {
+      return messages.slice(-maxResults);
+    }
     return messages;
   }
 
