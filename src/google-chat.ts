@@ -31,54 +31,64 @@ export class GoogleChatClient {
     }
   }
 
+  private async lookupPerson(numericId: string): Promise<people_v1.Schema$Person | null> {
+    if (!this.people) return null;
+
+    // Try 1: people.get with READ_SOURCE_TYPE_PROFILE
+    try {
+      const res = await this.people.people.get({
+        resourceName: `people/${numericId}`,
+        personFields: 'names,emailAddresses,photos',
+        sources: ['READ_SOURCE_TYPE_PROFILE'],
+      });
+      if (res.data.names?.[0]?.displayName) return res.data;
+    } catch {
+      // Fall through
+    }
+
+    // Try 2: people.get without sources (public profile)
+    try {
+      const res = await this.people.people.get({
+        resourceName: `people/${numericId}`,
+        personFields: 'names,emailAddresses,photos',
+      });
+      if (res.data.names?.[0]?.displayName) return res.data;
+    } catch {
+      // Fall through
+    }
+
+    return null;
+  }
+
   async getUserDisplayName(userId: string): Promise<string> {
     const id = userId.startsWith('users/') ? userId : `users/${userId}`;
+    const numericId = id.replace('users/', '');
 
     if (this.displayNameCache.has(id)) {
       return this.displayNameCache.get(id)!;
     }
 
-    if (!this.people) {
-      return id;
-    }
-
-    try {
-      const res = await this.people.people.get({
-        resourceName: `people/${id.replace('users/', '')}`,
-        personFields: 'names,emailAddresses,photos',
-        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
-      });
-      const name = res.data.names?.[0]?.displayName ?? id;
-      this.displayNameCache.set(id, name);
-      return name;
-    } catch {
-      this.displayNameCache.set(id, id);
-      return id;
-    }
+    const person = await this.lookupPerson(numericId);
+    const name = person?.names?.[0]?.displayName ?? id;
+    this.displayNameCache.set(id, name);
+    return name;
   }
 
   async getUserInfo(userId: string): Promise<{ displayName: string; email?: string; photoUrl?: string }> {
     const id = userId.startsWith('users/') ? userId : `users/${userId}`;
+    const numericId = id.replace('users/', '');
 
-    if (!this.people) {
+    const person = await this.lookupPerson(numericId);
+    if (!person) {
       return { displayName: id };
     }
 
-    try {
-      const res = await this.people.people.get({
-        resourceName: `people/${id.replace('users/', '')}`,
-        personFields: 'names,emailAddresses,photos',
-        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
-      });
-      const displayName = res.data.names?.[0]?.displayName ?? id;
-      const email = res.data.emailAddresses?.[0]?.value ?? undefined;
-      const photoUrl = res.data.photos?.[0]?.url ?? undefined;
+    const displayName = person.names?.[0]?.displayName ?? id;
+    const email = person.emailAddresses?.[0]?.value ?? undefined;
+    const photoUrl = person.photos?.[0]?.url ?? undefined;
 
-      this.displayNameCache.set(id, displayName);
-      return { displayName, email, photoUrl };
-    } catch {
-      return { displayName: id };
-    }
+    this.displayNameCache.set(id, displayName);
+    return { displayName, email, photoUrl };
   }
 
   // Spaces

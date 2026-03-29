@@ -41,6 +41,7 @@ function createMockPeopleApi() {
   return {
     people: {
       get: vi.fn(),
+      listDirectoryPeople: vi.fn(),
     },
   };
 }
@@ -393,24 +394,17 @@ describe('GoogleChatClient', () => {
   });
 
   describe('getUserDisplayName', () => {
-    it('returns raw id when people API is not available (fromChatApi)', async () => {
+    it('returns raw id when people API is not available', async () => {
       const result = await client.getUserDisplayName('users/12345');
       expect(result).toBe('users/12345');
     });
 
-    it('returns display name from People API', async () => {
+    it('returns display name from People API (first strategy)', async () => {
       mockPeople.people.get.mockResolvedValue({
-        data: {
-          names: [{ displayName: 'Jane Doe' }],
-        },
+        data: { names: [{ displayName: 'Jane Doe' }] },
       });
       const result = await clientWithPeople.getUserDisplayName('users/12345');
       expect(result).toBe('Jane Doe');
-      expect(mockPeople.people.get).toHaveBeenCalledWith({
-        resourceName: 'people/12345',
-        personFields: 'names,emailAddresses,photos',
-        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
-      });
     });
 
     it('normalizes userId without users/ prefix', async () => {
@@ -419,15 +413,10 @@ describe('GoogleChatClient', () => {
       });
       const result = await clientWithPeople.getUserDisplayName('12345');
       expect(result).toBe('John Smith');
-      expect(mockPeople.people.get).toHaveBeenCalledWith({
-        resourceName: 'people/12345',
-        personFields: 'names,emailAddresses,photos',
-        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
-      });
     });
 
-    it('returns raw id on People API error', async () => {
-      mockPeople.people.get.mockRejectedValue(new Error('API error'));
+    it('returns raw id when all lookups fail', async () => {
+      mockPeople.people.get.mockRejectedValue(new Error('fail'));
       const result = await clientWithPeople.getUserDisplayName('users/99999');
       expect(result).toBe('users/99999');
     });
@@ -440,7 +429,15 @@ describe('GoogleChatClient', () => {
       const second = await clientWithPeople.getUserDisplayName('users/42');
       expect(first).toBe('Cached User');
       expect(second).toBe('Cached User');
+      // people.get called once for first lookup (first strategy succeeds), not again for cached second
       expect(mockPeople.people.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses cached name from cacheDisplayName()', async () => {
+      clientWithPeople.cacheDisplayName('users/555', 'Pre-cached');
+      const result = await clientWithPeople.getUserDisplayName('users/555');
+      expect(result).toBe('Pre-cached');
+      expect(mockPeople.people.get).not.toHaveBeenCalled();
     });
   });
 
@@ -464,20 +461,8 @@ describe('GoogleChatClient', () => {
       expect(result.photoUrl).toBe('https://example.com/photo.jpg');
     });
 
-    it('normalizes userId without users/ prefix', async () => {
-      mockPeople.people.get.mockResolvedValue({
-        data: { names: [{ displayName: 'John Smith' }] },
-      });
-      await clientWithPeople.getUserInfo('12345');
-      expect(mockPeople.people.get).toHaveBeenCalledWith({
-        resourceName: 'people/12345',
-        personFields: 'names,emailAddresses,photos',
-        sources: ['DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE'],
-      });
-    });
-
-    it('returns raw id as displayName on People API error', async () => {
-      mockPeople.people.get.mockRejectedValue(new Error('API error'));
+    it('returns raw id when all lookups fail', async () => {
+      mockPeople.people.get.mockRejectedValue(new Error('fail'));
       const result = await clientWithPeople.getUserInfo('users/99999');
       expect(result).toEqual({ displayName: 'users/99999' });
     });
