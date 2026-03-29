@@ -4,10 +4,20 @@ import { GoogleChatClient } from '../google-chat.js';
 import { withErrorHandler } from './error-handler.js';
 
 export function registerSpaceTools(server: McpServer, client: GoogleChatClient): void {
-  server.tool('list_spaces', 'List all accessible Google Chat spaces', {
+  server.tool('list_spaces', 'List accessible Google Chat spaces. Optionally filter by name.', {
+    query: z.string().optional().describe('Search query to filter spaces by display name (case-insensitive)'),
     pageSize: z.number().optional().describe('Max spaces to return (default 50)'),
-  }, withErrorHandler(async ({ pageSize }) => {
-    const spaces = await client.listSpaces(pageSize);
+  }, withErrorHandler(async ({ query, pageSize }) => {
+    let spaces = await client.listSpaces(query ? 500 : pageSize);
+    if (query) {
+      const q = query.toLowerCase();
+      spaces = spaces.filter(s =>
+        (s.displayName ?? '').toLowerCase().includes(q)
+      );
+      if (pageSize) {
+        spaces = spaces.slice(0, pageSize);
+      }
+    }
     const summary = spaces.map(s =>
       `${s.name} | ${s.displayName ?? '(unnamed)'} | ${s.spaceType ?? 'UNKNOWN'}`
     ).join('\n');
