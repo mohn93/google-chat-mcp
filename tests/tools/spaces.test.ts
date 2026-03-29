@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { registerSpaceTools } from '../../src/tools/spaces.js';
 import { GoogleChatClient } from '../../src/google-chat.js';
 
@@ -15,15 +17,58 @@ function createMockClient() {
 
 describe('Space Tools', () => {
   let server: McpServer;
-  let mockClient: GoogleChatClient;
+  let mcpClient: Client;
+  let mockChatClient: ReturnType<typeof createMockClient>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     server = new McpServer({ name: 'test', version: '0.0.1' });
-    mockClient = createMockClient();
-    registerSpaceTools(server, mockClient);
+    mockChatClient = createMockClient();
+    registerSpaceTools(server, mockChatClient as unknown as GoogleChatClient);
+
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    mcpClient = new Client({ name: 'test-client', version: '0.0.1' });
+    await mcpClient.connect(clientTransport);
   });
 
-  it('registers all 5 space tools without errors', () => {
-    expect(true).toBe(true);
+  it('list_spaces calls listSpaces and returns result', async () => {
+    const result = await mcpClient.callTool({ name: 'list_spaces', arguments: {} });
+    expect(mockChatClient.listSpaces).toHaveBeenCalled();
+    expect(result.content).toBeDefined();
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('spaces/s1');
+  });
+
+  it('get_space calls getSpace with spaceName', async () => {
+    const result = await mcpClient.callTool({ name: 'get_space', arguments: { spaceName: 'spaces/s1' } });
+    expect(mockChatClient.getSpace).toHaveBeenCalledWith('spaces/s1');
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('General');
+  });
+
+  it('create_space calls createSpace with all params', async () => {
+    await mcpClient.callTool({
+      name: 'create_space',
+      arguments: { displayName: 'New', spaceType: 'SPACE', description: 'A space' },
+    });
+    expect(mockChatClient.createSpace).toHaveBeenCalledWith('New', 'SPACE', 'A space');
+  });
+
+  it('update_space calls updateSpace with params', async () => {
+    await mcpClient.callTool({
+      name: 'update_space',
+      arguments: { spaceName: 'spaces/s1', displayName: 'Updated' },
+    });
+    expect(mockChatClient.updateSpace).toHaveBeenCalledWith('spaces/s1', 'Updated', undefined);
+  });
+
+  it('delete_space calls deleteSpace and returns success message', async () => {
+    const result = await mcpClient.callTool({
+      name: 'delete_space',
+      arguments: { spaceName: 'spaces/s1' },
+    });
+    expect(mockChatClient.deleteSpace).toHaveBeenCalledWith('spaces/s1');
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('deleted successfully');
   });
 });

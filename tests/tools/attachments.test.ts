@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { registerAttachmentTools } from '../../src/tools/attachments.js';
 import { GoogleChatClient } from '../../src/google-chat.js';
 
@@ -18,15 +20,38 @@ function createMockClient() {
 
 describe('Attachment Tools', () => {
   let server: McpServer;
-  let mockClient: GoogleChatClient;
+  let mcpClient: Client;
+  let mockChatClient: ReturnType<typeof createMockClient>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     server = new McpServer({ name: 'test', version: '0.0.1' });
-    mockClient = createMockClient();
-    registerAttachmentTools(server, mockClient);
+    mockChatClient = createMockClient();
+    registerAttachmentTools(server, mockChatClient as unknown as GoogleChatClient);
+
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    mcpClient = new Client({ name: 'test-client', version: '0.0.1' });
+    await mcpClient.connect(clientTransport);
   });
 
-  it('registers all 2 attachment tools without errors', () => {
-    expect(true).toBe(true);
+  it('get_attachment calls getAttachment with attachmentName and returns metadata', async () => {
+    const result = await mcpClient.callTool({
+      name: 'get_attachment',
+      arguments: { attachmentName: 'spaces/s1/messages/m1/attachments/a1' },
+    });
+    expect(mockChatClient.getAttachment).toHaveBeenCalledWith('spaces/s1/messages/m1/attachments/a1');
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('image/png');
+    expect(text).toContain('https://example.com/file.png');
+  });
+
+  it('upload_attachment calls uploadAttachment with spaceName and filePath', async () => {
+    const result = await mcpClient.callTool({
+      name: 'upload_attachment',
+      arguments: { spaceName: 'spaces/s1', filePath: '/tmp/file.png' },
+    });
+    expect(mockChatClient.uploadAttachment).toHaveBeenCalledWith('spaces/s1', '/tmp/file.png');
+    const text = (result.content as any)[0].text;
+    expect(text).toContain('media/upload123');
   });
 });
