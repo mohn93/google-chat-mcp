@@ -31,7 +31,14 @@ export async function authenticate(options: AuthOptions): Promise<OAuth2Client> 
 
   const content = fs.readFileSync(credentialsPath, 'utf-8');
   const credentials = JSON.parse(content);
-  const { client_id, client_secret } = credentials.installed || credentials.web;
+  const credentialData = credentials.installed || credentials.web;
+  if (!credentialData) {
+    throw new Error(
+      'Invalid credentials file format. Expected "installed" or "web" key. ' +
+      'Download a valid OAuth client ID from Google Cloud Console.'
+    );
+  }
+  const { client_id, client_secret } = credentialData;
   const oauth2Client = new OAuth2Client(client_id, client_secret, 'http://localhost');
 
   // Try loading cached token
@@ -49,7 +56,7 @@ export async function authenticate(options: AuthOptions): Promise<OAuth2Client> 
         const { credentials: refreshed } = await oauth2Client.refreshAccessToken();
         oauth2Client.setCredentials(refreshed);
         if (!disableTokenSaving) {
-          fs.writeFileSync(tokenPath, JSON.stringify(refreshed));
+          fs.writeFileSync(tokenPath, JSON.stringify(refreshed), { mode: 0o600 });
         }
         return oauth2Client;
       } catch {
@@ -107,7 +114,7 @@ async function startBrowserFlow(
           oauth2Client.setCredentials(tokens);
 
           if (!disableTokenSaving) {
-            fs.writeFileSync(tokenPath, JSON.stringify(tokens));
+            fs.writeFileSync(tokenPath, JSON.stringify(tokens), { mode: 0o600 });
           }
 
           res.writeHead(200, { 'Content-Type': 'text/html' });

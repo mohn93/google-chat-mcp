@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GoogleChatClient } from '../src/google-chat.js';
+import fs from 'fs';
 
 function createMockChatApi() {
   return {
@@ -124,6 +125,13 @@ describe('GoogleChatClient', () => {
         },
       });
     });
+
+    it('throws when neither displayName nor description is provided', async () => {
+      await expect(client.updateSpace('spaces/s1')).rejects.toThrow(
+        'At least one of displayName or description must be provided'
+      );
+      expect(mockApi.spaces.patch).not.toHaveBeenCalled();
+    });
   });
 
   describe('deleteSpace', () => {
@@ -152,6 +160,16 @@ describe('GoogleChatClient', () => {
       const call = mockApi.spaces.messages.list.mock.calls[0][0];
       expect(call.filter).toContain('createTime > "2026-01-01T00:00:00.000Z"');
       expect(call.filter).toContain('createTime < "2026-01-31T23:59:59.000Z"');
+    });
+
+    it('applies endDate-only filter', async () => {
+      mockApi.spaces.messages.list.mockResolvedValue({
+        data: { messages: [{ name: 'spaces/s1/messages/m1' }] },
+      });
+      await client.listMessages('spaces/s1', undefined, '2026-01-31');
+      const call = mockApi.spaces.messages.list.mock.calls[0][0];
+      expect(call.filter).toContain('createTime < "2026-01-31T23:59:59.000Z"');
+      expect(call.filter).not.toContain('createTime >');
     });
   });
 
@@ -291,12 +309,24 @@ describe('GoogleChatClient', () => {
 
   describe('uploadAttachment', () => {
     it('uploads a file to a space', async () => {
+      vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+      vi.spyOn(fs, 'createReadStream').mockReturnValue({ pipe: vi.fn() } as any);
       mockApi.media.upload.mockResolvedValue({
         data: { name: 'spaces/s1/messages/m1' },
       });
       await client.uploadAttachment('spaces/s1', '/tmp/test.png');
       const call = mockApi.media.upload.mock.calls[0][0];
       expect(call.parent).toBe('spaces/s1');
+      vi.restoreAllMocks();
+    });
+
+    it('throws when file does not exist', async () => {
+      vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+      await expect(client.uploadAttachment('spaces/s1', '/tmp/missing.png')).rejects.toThrow(
+        'File not found: /tmp/missing.png'
+      );
+      expect(mockApi.media.upload).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
     });
   });
 });

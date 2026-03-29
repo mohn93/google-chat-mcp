@@ -56,6 +56,9 @@ export class GoogleChatClient {
       updateMask.push('spaceDetails.description');
       requestBody.spaceDetails = { description };
     }
+    if (updateMask.length === 0) {
+      throw new Error('At least one of displayName or description must be provided');
+    }
     const res = await this.chat.spaces.patch({
       name,
       updateMask: updateMask.join(','),
@@ -74,13 +77,17 @@ export class GoogleChatClient {
     let pageToken: string | undefined;
     let filter: string | undefined;
 
-    if (startDate) {
-      const start = new Date(startDate + 'T00:00:00Z');
-      filter = `createTime > "${start.toISOString()}"`;
+    if (startDate || endDate) {
+      const parts: string[] = [];
+      if (startDate) {
+        const start = new Date(startDate + 'T00:00:00Z');
+        parts.push(`createTime > "${start.toISOString()}"`);
+      }
       if (endDate) {
         const end = new Date(endDate + 'T23:59:59Z');
-        filter += ` AND createTime < "${end.toISOString()}"`;
+        parts.push(`createTime < "${end.toISOString()}"`);
       }
+      filter = parts.join(' AND ');
     }
 
     do {
@@ -180,13 +187,13 @@ export class GoogleChatClient {
   }
 
   async uploadAttachment(spaceName: string, filePath: string): Promise<chat_v1.Schema$UploadAttachmentResponse> {
-    const stream = fs.createReadStream(filePath);
-    // Suppress unhandled error events on the stream (errors will surface via the upload call)
-    stream.on('error', () => {});
+    if (!fs.existsSync(filePath)) {
+      throw new Error(`File not found: ${filePath}`);
+    }
     const res = await this.chat.media.upload({
       parent: spaceName,
       requestBody: { filename: path.basename(filePath) },
-      media: { body: stream },
+      media: { body: fs.createReadStream(filePath) },
     });
     return res.data;
   }

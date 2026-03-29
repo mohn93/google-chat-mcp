@@ -40,6 +40,16 @@ describe('authenticate', () => {
     ).rejects.toThrow('credentials.json not found');
   });
 
+  it('throws on malformed credentials JSON missing installed or web key', async () => {
+    const { authenticate } = await import('../src/auth.js');
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify({ other: {} }));
+
+    await expect(
+      authenticate({ credentialsPath: 'creds.json', tokenPath: 'token.json' })
+    ).rejects.toThrow('Invalid credentials file format');
+  });
+
   it('returns client with valid cached token', async () => {
     const { authenticate } = await import('../src/auth.js');
     vi.mocked(fs.existsSync).mockReturnValue(true);
