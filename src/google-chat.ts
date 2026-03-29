@@ -1,33 +1,89 @@
-import { google, chat_v1 } from 'googleapis';
+import { google, chat_v1, people_v1 } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import fs from 'fs';
 import path from 'path';
 
 export class GoogleChatClient {
   private chat: chat_v1.Chat;
+  private people: people_v1.People | null;
+  private displayNameCache = new Map<string, string>();
 
-  private constructor(chat: chat_v1.Chat) {
+  private constructor(chat: chat_v1.Chat, people: people_v1.People | null = null) {
     this.chat = chat;
+    this.people = people;
   }
 
   static fromAuth(auth: OAuth2Client): GoogleChatClient {
     const chat = google.chat({ version: 'v1', auth });
-    return new GoogleChatClient(chat);
+    const people = google.people({ version: 'v1', auth });
+    return new GoogleChatClient(chat, people);
   }
 
-  static fromChatApi(chat: chat_v1.Chat): GoogleChatClient {
-    return new GoogleChatClient(chat);
+  static fromChatApi(chat: chat_v1.Chat, people: people_v1.People | null = null): GoogleChatClient {
+    return new GoogleChatClient(chat, people);
+  }
+
+  async getUserDisplayName(userId: string): Promise<string> {
+    // userId is like "users/12345" — extract the numeric part
+    const id = userId.startsWith('users/') ? userId : `users/${userId}`;
+
+    if (this.displayNameCache.has(id)) {
+      return this.displayNameCache.get(id)!;
+    }
+
+    if (!this.people) {
+      return id; // No People API available, return raw ID
+    }
+
+    try {
+      const res = await this.people.people.get({
+        resourceName: `people/${id.replace('users/', '')}`,
+        personFields: 'names,emailAddresses,photos',
+      });
+      const name = res.data.names?.[0]?.displayName ?? id;
+      this.displayNameCache.set(id, name);
+      return name;
+    } catch {
+      this.displayNameCache.set(id, id); // Cache failures too
+      return id;
+    }
+  }
+
+  async getUserInfo(userId: string): Promise<{ displayName: string; email?: string; photoUrl?: string }> {
+    const id = userId.startsWith('users/') ? userId : `users/${userId}`;
+
+    if (!this.people) {
+      return { displayName: id };
+    }
+
+    try {
+      const res = await this.people.people.get({
+        resourceName: `people/${id.replace('users/', '')}`,
+        personFields: 'names,emailAddresses,photos',
+      });
+      const displayName = res.data.names?.[0]?.displayName ?? id;
+      const email = res.data.emailAddresses?.[0]?.value ?? undefined;
+      const photoUrl = res.data.photos?.[0]?.url ?? undefined;
+
+      this.displayNameCache.set(id, displayName);
+      return { displayName, email, photoUrl };
+    } catch {
+      return { displayName: id };
+    }
   }
 
   // Spaces
-  async listSpaces(): Promise<chat_v1.Schema$Space[]> {
+  async listSpaces(pageSize: number = 50): Promise<chat_v1.Schema$Space[]> {
     const spaces: chat_v1.Schema$Space[] = [];
     let pageToken: string | undefined;
     do {
-      const res = await this.chat.spaces.list({ pageSize: 100, pageToken });
+      const res = await this.chat.spaces.list({
+        pageSize: Math.min(pageSize - spaces.length, 100),
+        pageToken,
+      });
       if (res.data.spaces) spaces.push(...res.data.spaces);
       pageToken = res.data.nextPageToken ?? undefined;
-    } while (pageToken);
+    } while (pageToken && spaces.length < pageSize);
     return spaces;
   }
 
@@ -140,18 +196,18 @@ export class GoogleChatClient {
   }
 
   // Members
-  async listMembers(spaceName: string): Promise<chat_v1.Schema$Membership[]> {
+  async listMembers(spaceName: string, pageSize: number = 100): Promise<chat_v1.Schema$Membership[]> {
     const members: chat_v1.Schema$Membership[] = [];
     let pageToken: string | undefined;
     do {
       const res = await this.chat.spaces.members.list({
         parent: spaceName,
-        pageSize: 100,
+        pageSize: Math.min(pageSize - members.length, 100),
         pageToken,
       });
       if (res.data.memberships) members.push(...res.data.memberships);
       pageToken = res.data.nextPageToken ?? undefined;
-    } while (pageToken);
+    } while (pageToken && members.length < pageSize);
     return members;
   }
 

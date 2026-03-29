@@ -37,13 +37,25 @@ function createMockChatApi() {
   };
 }
 
+function createMockPeopleApi() {
+  return {
+    people: {
+      get: vi.fn(),
+    },
+  };
+}
+
 describe('GoogleChatClient', () => {
   let mockApi: ReturnType<typeof createMockChatApi>;
+  let mockPeople: ReturnType<typeof createMockPeopleApi>;
   let client: GoogleChatClient;
+  let clientWithPeople: GoogleChatClient;
 
   beforeEach(() => {
     mockApi = createMockChatApi();
+    mockPeople = createMockPeopleApi();
     client = GoogleChatClient.fromChatApi(mockApi as any);
+    clientWithPeople = GoogleChatClient.fromChatApi(mockApi as any, mockPeople as any);
   });
 
   describe('listSpaces', () => {
@@ -60,6 +72,31 @@ describe('GoogleChatClient', () => {
       expect(result).toHaveLength(2);
       expect(result[0].name).toBe('spaces/s1');
       expect(result[1].name).toBe('spaces/s2');
+      expect(mockApi.spaces.list).toHaveBeenCalledTimes(2);
+    });
+
+    it('respects pageSize parameter', async () => {
+      mockApi.spaces.list.mockResolvedValueOnce({
+        data: { spaces: [{ name: 'spaces/s1' }, { name: 'spaces/s2' }] },
+      });
+
+      const result = await client.listSpaces(2);
+      expect(result).toHaveLength(2);
+      const call = mockApi.spaces.list.mock.calls[0][0];
+      expect(call.pageSize).toBe(2);
+    });
+
+    it('stops pagination when pageSize is reached', async () => {
+      mockApi.spaces.list
+        .mockResolvedValueOnce({
+          data: { spaces: [{ name: 'spaces/s1' }], nextPageToken: 'token1' },
+        })
+        .mockResolvedValueOnce({
+          data: { spaces: [{ name: 'spaces/s2' }], nextPageToken: 'token2' },
+        });
+
+      const result = await client.listSpaces(2);
+      expect(result).toHaveLength(2);
       expect(mockApi.spaces.list).toHaveBeenCalledTimes(2);
     });
   });
@@ -247,6 +284,31 @@ describe('GoogleChatClient', () => {
       const result = await client.listMembers('spaces/s1');
       expect(result).toHaveLength(2);
     });
+
+    it('respects pageSize parameter', async () => {
+      mockApi.spaces.members.list.mockResolvedValueOnce({
+        data: { memberships: [{ name: 'spaces/s1/members/m1' }] },
+      });
+
+      const result = await client.listMembers('spaces/s1', 1);
+      expect(result).toHaveLength(1);
+      const call = mockApi.spaces.members.list.mock.calls[0][0];
+      expect(call.pageSize).toBe(1);
+    });
+
+    it('stops pagination when pageSize is reached', async () => {
+      mockApi.spaces.members.list
+        .mockResolvedValueOnce({
+          data: { memberships: [{ name: 'spaces/s1/members/m1' }], nextPageToken: 'tok' },
+        })
+        .mockResolvedValueOnce({
+          data: { memberships: [{ name: 'spaces/s1/members/m2' }], nextPageToken: 'tok2' },
+        });
+
+      const result = await client.listMembers('spaces/s1', 2);
+      expect(result).toHaveLength(2);
+      expect(mockApi.spaces.members.list).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('addMember', () => {
@@ -327,6 +389,104 @@ describe('GoogleChatClient', () => {
       );
       expect(mockApi.media.upload).not.toHaveBeenCalled();
       vi.restoreAllMocks();
+    });
+  });
+
+  describe('getUserDisplayName', () => {
+    it('returns raw id when people API is not available (fromChatApi)', async () => {
+      const result = await client.getUserDisplayName('users/12345');
+      expect(result).toBe('users/12345');
+    });
+
+    it('returns display name from People API', async () => {
+      mockPeople.people.get.mockResolvedValue({
+        data: {
+          names: [{ displayName: 'Jane Doe' }],
+        },
+      });
+      const result = await clientWithPeople.getUserDisplayName('users/12345');
+      expect(result).toBe('Jane Doe');
+      expect(mockPeople.people.get).toHaveBeenCalledWith({
+        resourceName: 'people/12345',
+        personFields: 'names,emailAddresses,photos',
+      });
+    });
+
+    it('normalizes userId without users/ prefix', async () => {
+      mockPeople.people.get.mockResolvedValue({
+        data: { names: [{ displayName: 'John Smith' }] },
+      });
+      const result = await clientWithPeople.getUserDisplayName('12345');
+      expect(result).toBe('John Smith');
+      expect(mockPeople.people.get).toHaveBeenCalledWith({
+        resourceName: 'people/12345',
+        personFields: 'names,emailAddresses,photos',
+      });
+    });
+
+    it('returns raw id on People API error', async () => {
+      mockPeople.people.get.mockRejectedValue(new Error('API error'));
+      const result = await clientWithPeople.getUserDisplayName('users/99999');
+      expect(result).toBe('users/99999');
+    });
+
+    it('uses cache on repeated calls', async () => {
+      mockPeople.people.get.mockResolvedValue({
+        data: { names: [{ displayName: 'Cached User' }] },
+      });
+      const first = await clientWithPeople.getUserDisplayName('users/42');
+      const second = await clientWithPeople.getUserDisplayName('users/42');
+      expect(first).toBe('Cached User');
+      expect(second).toBe('Cached User');
+      expect(mockPeople.people.get).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('getUserInfo', () => {
+    it('returns displayName only when people API is not available', async () => {
+      const result = await client.getUserInfo('users/12345');
+      expect(result).toEqual({ displayName: 'users/12345' });
+    });
+
+    it('returns full user info from People API', async () => {
+      mockPeople.people.get.mockResolvedValue({
+        data: {
+          names: [{ displayName: 'Jane Doe' }],
+          emailAddresses: [{ value: 'jane@example.com' }],
+          photos: [{ url: 'https://example.com/photo.jpg' }],
+        },
+      });
+      const result = await clientWithPeople.getUserInfo('users/12345');
+      expect(result.displayName).toBe('Jane Doe');
+      expect(result.email).toBe('jane@example.com');
+      expect(result.photoUrl).toBe('https://example.com/photo.jpg');
+    });
+
+    it('normalizes userId without users/ prefix', async () => {
+      mockPeople.people.get.mockResolvedValue({
+        data: { names: [{ displayName: 'John Smith' }] },
+      });
+      await clientWithPeople.getUserInfo('12345');
+      expect(mockPeople.people.get).toHaveBeenCalledWith({
+        resourceName: 'people/12345',
+        personFields: 'names,emailAddresses,photos',
+      });
+    });
+
+    it('returns raw id as displayName on People API error', async () => {
+      mockPeople.people.get.mockRejectedValue(new Error('API error'));
+      const result = await clientWithPeople.getUserInfo('users/99999');
+      expect(result).toEqual({ displayName: 'users/99999' });
+    });
+
+    it('omits optional fields when not returned by API', async () => {
+      mockPeople.people.get.mockResolvedValue({
+        data: { names: [{ displayName: 'No Email User' }] },
+      });
+      const result = await clientWithPeople.getUserInfo('users/12345');
+      expect(result.displayName).toBe('No Email User');
+      expect(result.email).toBeUndefined();
+      expect(result.photoUrl).toBeUndefined();
     });
   });
 });
