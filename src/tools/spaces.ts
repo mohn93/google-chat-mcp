@@ -4,25 +4,37 @@ import { GoogleChatClient } from '../google-chat.js';
 import { withErrorHandler } from './error-handler.js';
 
 export function registerSpaceTools(server: McpServer, client: GoogleChatClient): void {
-  server.tool('list_spaces', 'List accessible Google Chat spaces. Optionally filter by name.', {
+  server.tool('list_spaces', 'List and search Google Chat spaces. Filter by name, type, or both.', {
     query: z.string().optional().describe('Search query to filter spaces by display name (case-insensitive)'),
+    type: z.enum(['SPACE', 'GROUP_CHAT', 'DIRECT_MESSAGE']).optional().describe('Filter by space type'),
     pageSize: z.number().optional().describe('Max spaces to return (default 50)'),
-  }, withErrorHandler(async ({ query, pageSize }) => {
-    let spaces = await client.listSpaces(query ? 500 : pageSize);
+  }, withErrorHandler(async ({ query, type, pageSize }) => {
+    let spaces = await client.listSpaces(query || type ? 500 : pageSize);
+    if (type) {
+      spaces = spaces.filter(s => s.spaceType === type);
+    }
     if (query) {
       const q = query.toLowerCase();
       spaces = spaces.filter(s =>
-        (s.displayName ?? '').toLowerCase().includes(q)
+        (s.displayName ?? '').toLowerCase().includes(q) ||
+        (s.name ?? '').toLowerCase().includes(q)
       );
-      if (pageSize) {
-        spaces = spaces.slice(0, pageSize);
-      }
     }
-    const summary = spaces.map(s =>
-      `${s.name} | ${s.displayName ?? '(unnamed)'} | ${s.spaceType ?? 'UNKNOWN'}`
-    ).join('\n');
+    if (pageSize) {
+      spaces = spaces.slice(0, pageSize);
+    }
+    const summary = spaces.map(s => {
+      const name = s.displayName ?? '(unnamed)';
+      const typ = s.spaceType ?? 'UNKNOWN';
+      return `${s.name} | ${name} | ${typ}`;
+    }).join('\n');
+    const label = [
+      query ? `matching "${query}"` : null,
+      type ? `type=${type}` : null,
+    ].filter(Boolean).join(', ');
+    const header = label ? `Found ${spaces.length} spaces (${label})` : `Found ${spaces.length} spaces`;
     return {
-      content: [{ type: 'text', text: `Found ${spaces.length} spaces:\n\n${summary}` }],
+      content: [{ type: 'text', text: `${header}:\n\n${summary}` }],
     };
   }));
 
