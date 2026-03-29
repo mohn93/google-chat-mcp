@@ -1,0 +1,302 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { GoogleChatClient } from '../src/google-chat.js';
+
+function createMockChatApi() {
+  return {
+    spaces: {
+      list: vi.fn(),
+      get: vi.fn(),
+      create: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+      messages: {
+        list: vi.fn(),
+        get: vi.fn(),
+        create: vi.fn(),
+        patch: vi.fn(),
+        delete: vi.fn(),
+        reactions: {
+          create: vi.fn(),
+          delete: vi.fn(),
+        },
+        attachments: {
+          get: vi.fn(),
+        },
+      },
+      members: {
+        list: vi.fn(),
+        get: vi.fn(),
+        create: vi.fn(),
+        delete: vi.fn(),
+      },
+    },
+    media: {
+      upload: vi.fn(),
+    },
+  };
+}
+
+describe('GoogleChatClient', () => {
+  let mockApi: ReturnType<typeof createMockChatApi>;
+  let client: GoogleChatClient;
+
+  beforeEach(() => {
+    mockApi = createMockChatApi();
+    client = GoogleChatClient.fromChatApi(mockApi as any);
+  });
+
+  describe('listSpaces', () => {
+    it('returns all spaces with pagination', async () => {
+      mockApi.spaces.list
+        .mockResolvedValueOnce({
+          data: { spaces: [{ name: 'spaces/s1' }], nextPageToken: 'token1' },
+        })
+        .mockResolvedValueOnce({
+          data: { spaces: [{ name: 'spaces/s2' }] },
+        });
+
+      const result = await client.listSpaces();
+      expect(result).toHaveLength(2);
+      expect(result[0].name).toBe('spaces/s1');
+      expect(result[1].name).toBe('spaces/s2');
+      expect(mockApi.spaces.list).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getSpace', () => {
+    it('returns space by name', async () => {
+      mockApi.spaces.get.mockResolvedValue({
+        data: { name: 'spaces/s1', displayName: 'General' },
+      });
+      const result = await client.getSpace('spaces/s1');
+      expect(result.displayName).toBe('General');
+      expect(mockApi.spaces.get).toHaveBeenCalledWith({ name: 'spaces/s1' });
+    });
+  });
+
+  describe('createSpace', () => {
+    it('creates a space with display name and type', async () => {
+      mockApi.spaces.create.mockResolvedValue({
+        data: { name: 'spaces/s1', displayName: 'New Space' },
+      });
+      const result = await client.createSpace('New Space', 'SPACE');
+      expect(result.displayName).toBe('New Space');
+      expect(mockApi.spaces.create).toHaveBeenCalledWith({
+        requestBody: { displayName: 'New Space', spaceType: 'SPACE' },
+      });
+    });
+
+    it('creates a space with optional description', async () => {
+      mockApi.spaces.create.mockResolvedValue({ data: { name: 'spaces/s1' } });
+      await client.createSpace('S', 'SPACE', 'A description');
+      expect(mockApi.spaces.create).toHaveBeenCalledWith({
+        requestBody: {
+          displayName: 'S',
+          spaceType: 'SPACE',
+          spaceDetails: { description: 'A description' },
+        },
+      });
+    });
+  });
+
+  describe('updateSpace', () => {
+    it('updates display name', async () => {
+      mockApi.spaces.patch.mockResolvedValue({
+        data: { name: 'spaces/s1', displayName: 'Updated' },
+      });
+      await client.updateSpace('spaces/s1', 'Updated');
+      expect(mockApi.spaces.patch).toHaveBeenCalledWith({
+        name: 'spaces/s1',
+        updateMask: 'displayName',
+        requestBody: { displayName: 'Updated' },
+      });
+    });
+
+    it('updates both display name and description', async () => {
+      mockApi.spaces.patch.mockResolvedValue({ data: {} });
+      await client.updateSpace('spaces/s1', 'Updated', 'New desc');
+      expect(mockApi.spaces.patch).toHaveBeenCalledWith({
+        name: 'spaces/s1',
+        updateMask: 'displayName,spaceDetails.description',
+        requestBody: {
+          displayName: 'Updated',
+          spaceDetails: { description: 'New desc' },
+        },
+      });
+    });
+  });
+
+  describe('deleteSpace', () => {
+    it('deletes a space', async () => {
+      mockApi.spaces.delete.mockResolvedValue({});
+      await client.deleteSpace('spaces/s1');
+      expect(mockApi.spaces.delete).toHaveBeenCalledWith({ name: 'spaces/s1' });
+    });
+  });
+
+  describe('listMessages', () => {
+    it('returns messages without filter', async () => {
+      mockApi.spaces.messages.list.mockResolvedValue({
+        data: { messages: [{ name: 'spaces/s1/messages/m1', text: 'hello' }] },
+      });
+      const result = await client.listMessages('spaces/s1');
+      expect(result).toHaveLength(1);
+      expect(result[0].text).toBe('hello');
+    });
+
+    it('applies date filters', async () => {
+      mockApi.spaces.messages.list.mockResolvedValue({
+        data: { messages: [{ name: 'spaces/s1/messages/m1' }] },
+      });
+      await client.listMessages('spaces/s1', '2026-01-01', '2026-01-31');
+      const call = mockApi.spaces.messages.list.mock.calls[0][0];
+      expect(call.filter).toContain('createTime > "2026-01-01T00:00:00.000Z"');
+      expect(call.filter).toContain('createTime < "2026-01-31T23:59:59.000Z"');
+    });
+  });
+
+  describe('getMessage', () => {
+    it('returns a message by name', async () => {
+      mockApi.spaces.messages.get.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m1', text: 'hi' },
+      });
+      const result = await client.getMessage('spaces/s1/messages/m1');
+      expect(result.text).toBe('hi');
+    });
+  });
+
+  describe('sendMessage', () => {
+    it('sends a text message', async () => {
+      mockApi.spaces.messages.create.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m1', text: 'hello world' },
+      });
+      const result = await client.sendMessage('spaces/s1', 'hello world');
+      expect(result.text).toBe('hello world');
+      expect(mockApi.spaces.messages.create).toHaveBeenCalledWith({
+        parent: 'spaces/s1',
+        requestBody: { text: 'hello world' },
+      });
+    });
+  });
+
+  describe('replyToThread', () => {
+    it('sends a reply to an existing thread', async () => {
+      mockApi.spaces.messages.create.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m2', text: 'reply' },
+      });
+      const result = await client.replyToThread('spaces/s1', 'spaces/s1/threads/t1', 'reply');
+      expect(result.text).toBe('reply');
+      expect(mockApi.spaces.messages.create).toHaveBeenCalledWith({
+        parent: 'spaces/s1',
+        requestBody: { text: 'reply', thread: { name: 'spaces/s1/threads/t1' } },
+        messageReplyOption: 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD',
+      });
+    });
+  });
+
+  describe('updateMessage', () => {
+    it('updates message text', async () => {
+      mockApi.spaces.messages.patch.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m1', text: 'updated' },
+      });
+      const result = await client.updateMessage('spaces/s1/messages/m1', 'updated');
+      expect(result.text).toBe('updated');
+      expect(mockApi.spaces.messages.patch).toHaveBeenCalledWith({
+        name: 'spaces/s1/messages/m1',
+        updateMask: 'text',
+        requestBody: { text: 'updated' },
+      });
+    });
+  });
+
+  describe('deleteMessage', () => {
+    it('deletes a message', async () => {
+      mockApi.spaces.messages.delete.mockResolvedValue({});
+      await client.deleteMessage('spaces/s1/messages/m1');
+      expect(mockApi.spaces.messages.delete).toHaveBeenCalledWith({ name: 'spaces/s1/messages/m1' });
+    });
+  });
+
+  describe('listMembers', () => {
+    it('returns all members with pagination', async () => {
+      mockApi.spaces.members.list
+        .mockResolvedValueOnce({
+          data: { memberships: [{ name: 'spaces/s1/members/m1' }], nextPageToken: 'tok' },
+        })
+        .mockResolvedValueOnce({
+          data: { memberships: [{ name: 'spaces/s1/members/m2' }] },
+        });
+      const result = await client.listMembers('spaces/s1');
+      expect(result).toHaveLength(2);
+    });
+  });
+
+  describe('addMember', () => {
+    it('adds a user to a space', async () => {
+      mockApi.spaces.members.create.mockResolvedValue({
+        data: { name: 'spaces/s1/members/m1' },
+      });
+      await client.addMember('spaces/s1', '12345');
+      expect(mockApi.spaces.members.create).toHaveBeenCalledWith({
+        parent: 'spaces/s1',
+        requestBody: { member: { name: 'users/12345', type: 'HUMAN' } },
+      });
+    });
+  });
+
+  describe('removeMember', () => {
+    it('removes a member', async () => {
+      mockApi.spaces.members.delete.mockResolvedValue({});
+      await client.removeMember('spaces/s1/members/m1');
+      expect(mockApi.spaces.members.delete).toHaveBeenCalledWith({ name: 'spaces/s1/members/m1' });
+    });
+  });
+
+  describe('addReaction', () => {
+    it('adds a unicode emoji reaction', async () => {
+      mockApi.spaces.messages.reactions.create.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m1/reactions/r1' },
+      });
+      await client.addReaction('spaces/s1/messages/m1', '\u{1F44D}');
+      expect(mockApi.spaces.messages.reactions.create).toHaveBeenCalledWith({
+        parent: 'spaces/s1/messages/m1',
+        requestBody: { emoji: { unicode: '\u{1F44D}' } },
+      });
+    });
+  });
+
+  describe('removeReaction', () => {
+    it('removes a reaction', async () => {
+      mockApi.spaces.messages.reactions.delete.mockResolvedValue({});
+      await client.removeReaction('spaces/s1/messages/m1/reactions/r1');
+      expect(mockApi.spaces.messages.reactions.delete).toHaveBeenCalledWith({
+        name: 'spaces/s1/messages/m1/reactions/r1',
+      });
+    });
+  });
+
+  describe('getAttachment', () => {
+    it('returns attachment metadata', async () => {
+      mockApi.spaces.messages.attachments.get.mockResolvedValue({
+        data: {
+          name: 'spaces/s1/messages/m1/attachments/a1',
+          contentType: 'image/png',
+          downloadUri: 'https://example.com/file.png',
+        },
+      });
+      const result = await client.getAttachment('spaces/s1/messages/m1/attachments/a1');
+      expect(result.contentType).toBe('image/png');
+    });
+  });
+
+  describe('uploadAttachment', () => {
+    it('uploads a file to a space', async () => {
+      mockApi.media.upload.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m1' },
+      });
+      await client.uploadAttachment('spaces/s1', '/tmp/test.png');
+      const call = mockApi.media.upload.mock.calls[0][0];
+      expect(call.parent).toBe('spaces/s1');
+    });
+  });
+});

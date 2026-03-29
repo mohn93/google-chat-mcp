@@ -1,0 +1,193 @@
+import { google, chat_v1 } from 'googleapis';
+import { OAuth2Client } from 'google-auth-library';
+import fs from 'fs';
+import path from 'path';
+
+export class GoogleChatClient {
+  private chat: chat_v1.Chat;
+
+  private constructor(chat: chat_v1.Chat) {
+    this.chat = chat;
+  }
+
+  static fromAuth(auth: OAuth2Client): GoogleChatClient {
+    const chat = google.chat({ version: 'v1', auth });
+    return new GoogleChatClient(chat);
+  }
+
+  static fromChatApi(chat: chat_v1.Chat): GoogleChatClient {
+    return new GoogleChatClient(chat);
+  }
+
+  // Spaces
+  async listSpaces(): Promise<chat_v1.Schema$Space[]> {
+    const spaces: chat_v1.Schema$Space[] = [];
+    let pageToken: string | undefined;
+    do {
+      const res = await this.chat.spaces.list({ pageSize: 100, pageToken });
+      if (res.data.spaces) spaces.push(...res.data.spaces);
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken);
+    return spaces;
+  }
+
+  async getSpace(name: string): Promise<chat_v1.Schema$Space> {
+    const res = await this.chat.spaces.get({ name });
+    return res.data;
+  }
+
+  async createSpace(displayName: string, spaceType: string, description?: string): Promise<chat_v1.Schema$Space> {
+    const requestBody: chat_v1.Schema$Space = { displayName, spaceType };
+    if (description) {
+      requestBody.spaceDetails = { description };
+    }
+    const res = await this.chat.spaces.create({ requestBody });
+    return res.data;
+  }
+
+  async updateSpace(name: string, displayName?: string, description?: string): Promise<chat_v1.Schema$Space> {
+    const updateMask: string[] = [];
+    const requestBody: chat_v1.Schema$Space = {};
+    if (displayName !== undefined) {
+      updateMask.push('displayName');
+      requestBody.displayName = displayName;
+    }
+    if (description !== undefined) {
+      updateMask.push('spaceDetails.description');
+      requestBody.spaceDetails = { description };
+    }
+    const res = await this.chat.spaces.patch({
+      name,
+      updateMask: updateMask.join(','),
+      requestBody,
+    });
+    return res.data;
+  }
+
+  async deleteSpace(name: string): Promise<void> {
+    await this.chat.spaces.delete({ name });
+  }
+
+  // Messages
+  async listMessages(spaceName: string, startDate?: string, endDate?: string, pageSize: number = 100): Promise<chat_v1.Schema$Message[]> {
+    const messages: chat_v1.Schema$Message[] = [];
+    let pageToken: string | undefined;
+    let filter: string | undefined;
+
+    if (startDate) {
+      const start = new Date(startDate + 'T00:00:00Z');
+      filter = `createTime > "${start.toISOString()}"`;
+      if (endDate) {
+        const end = new Date(endDate + 'T23:59:59Z');
+        filter += ` AND createTime < "${end.toISOString()}"`;
+      }
+    }
+
+    do {
+      const res = await this.chat.spaces.messages.list({
+        parent: spaceName,
+        pageSize: Math.min(pageSize - messages.length, 100),
+        pageToken,
+        filter,
+      });
+      if (res.data.messages) messages.push(...res.data.messages);
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken && messages.length < pageSize);
+
+    return messages;
+  }
+
+  async getMessage(name: string): Promise<chat_v1.Schema$Message> {
+    const res = await this.chat.spaces.messages.get({ name });
+    return res.data;
+  }
+
+  async sendMessage(spaceName: string, text: string): Promise<chat_v1.Schema$Message> {
+    const res = await this.chat.spaces.messages.create({
+      parent: spaceName,
+      requestBody: { text },
+    });
+    return res.data;
+  }
+
+  async replyToThread(spaceName: string, threadName: string, text: string): Promise<chat_v1.Schema$Message> {
+    const res = await this.chat.spaces.messages.create({
+      parent: spaceName,
+      requestBody: { text, thread: { name: threadName } },
+      messageReplyOption: 'REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD',
+    });
+    return res.data;
+  }
+
+  async updateMessage(name: string, text: string): Promise<chat_v1.Schema$Message> {
+    const res = await this.chat.spaces.messages.patch({
+      name,
+      updateMask: 'text',
+      requestBody: { text },
+    });
+    return res.data;
+  }
+
+  async deleteMessage(name: string): Promise<void> {
+    await this.chat.spaces.messages.delete({ name });
+  }
+
+  // Members
+  async listMembers(spaceName: string): Promise<chat_v1.Schema$Membership[]> {
+    const members: chat_v1.Schema$Membership[] = [];
+    let pageToken: string | undefined;
+    do {
+      const res = await this.chat.spaces.members.list({
+        parent: spaceName,
+        pageSize: 100,
+        pageToken,
+      });
+      if (res.data.memberships) members.push(...res.data.memberships);
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken);
+    return members;
+  }
+
+  async addMember(spaceName: string, userId: string): Promise<chat_v1.Schema$Membership> {
+    const res = await this.chat.spaces.members.create({
+      parent: spaceName,
+      requestBody: { member: { name: `users/${userId}`, type: 'HUMAN' } },
+    });
+    return res.data;
+  }
+
+  async removeMember(name: string): Promise<void> {
+    await this.chat.spaces.members.delete({ name });
+  }
+
+  // Reactions
+  async addReaction(messageName: string, emoji: string): Promise<chat_v1.Schema$Reaction> {
+    const res = await this.chat.spaces.messages.reactions.create({
+      parent: messageName,
+      requestBody: { emoji: { unicode: emoji } },
+    });
+    return res.data;
+  }
+
+  async removeReaction(name: string): Promise<void> {
+    await this.chat.spaces.messages.reactions.delete({ name });
+  }
+
+  // Attachments
+  async getAttachment(name: string): Promise<chat_v1.Schema$Attachment> {
+    const res = await this.chat.spaces.messages.attachments.get({ name });
+    return res.data;
+  }
+
+  async uploadAttachment(spaceName: string, filePath: string): Promise<chat_v1.Schema$UploadAttachmentResponse> {
+    const stream = fs.createReadStream(filePath);
+    // Suppress unhandled error events on the stream (errors will surface via the upload call)
+    stream.on('error', () => {});
+    const res = await this.chat.media.upload({
+      parent: spaceName,
+      requestBody: { filename: path.basename(filePath) },
+      media: { body: stream },
+    });
+    return res.data;
+  }
+}
