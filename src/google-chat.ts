@@ -3,33 +3,24 @@ import { OAuth2Client } from 'google-auth-library';
 import fs from 'fs';
 import path from 'path';
 
-export interface TenorGifResult {
-  id: string;
-  title: string;
-  url: string;
-  previewUrl: string;
-}
-
 export class GoogleChatClient {
   private chat: chat_v1.Chat;
   private people: people_v1.People | null;
-  private tenorApiKey: string | null;
   private displayNameCache = new Map<string, string>();
 
-  private constructor(chat: chat_v1.Chat, people: people_v1.People | null = null, tenorApiKey: string | null = null) {
+  private constructor(chat: chat_v1.Chat, people: people_v1.People | null = null) {
     this.chat = chat;
     this.people = people;
-    this.tenorApiKey = tenorApiKey;
   }
 
-  static fromAuth(auth: OAuth2Client, tenorApiKey?: string): GoogleChatClient {
+  static fromAuth(auth: OAuth2Client): GoogleChatClient {
     const chat = google.chat({ version: 'v1', auth });
     const people = google.people({ version: 'v1', auth });
-    return new GoogleChatClient(chat, people, tenorApiKey ?? null);
+    return new GoogleChatClient(chat, people);
   }
 
-  static fromChatApi(chat: chat_v1.Chat, people: people_v1.People | null = null, tenorApiKey: string | null = null): GoogleChatClient {
-    return new GoogleChatClient(chat, people, tenorApiKey);
+  static fromChatApi(chat: chat_v1.Chat, people: people_v1.People | null = null): GoogleChatClient {
+    return new GoogleChatClient(chat, people);
   }
 
   /** Cache a display name learned from Chat API responses (members, message senders) */
@@ -202,7 +193,7 @@ export class GoogleChatClient {
   }
 
   async sendMessage(spaceName: string, text: string, gifUrl?: string): Promise<chat_v1.Schema$Message> {
-    const requestBody: any = { text };
+    const requestBody: any = { text: text || ' ' };
     if (gifUrl) {
       requestBody.attachedGifs = [{ uri: gifUrl }];
     }
@@ -328,7 +319,7 @@ export class GoogleChatClient {
 
   async sendGif(spaceName: string, gifUrl: string, text?: string): Promise<chat_v1.Schema$Message> {
     const requestBody: any = {
-      text: text ?? '',
+      text: text || ' ',
       attachedGifs: [{ uri: gifUrl }],
     };
     const res = await this.chat.spaces.messages.create({
@@ -338,31 +329,4 @@ export class GoogleChatClient {
     return res.data;
   }
 
-  async searchGifs(query: string, limit: number = 10): Promise<TenorGifResult[]> {
-    if (!this.tenorApiKey) {
-      throw new Error(
-        'Tenor API key not configured. Pass --tenor-api-key to enable GIF search. ' +
-        'Get a free key from Google Cloud Console (enable Tenor API, create API key).'
-      );
-    }
-
-    const url = new URL('https://tenor.googleapis.com/v2/search');
-    url.searchParams.set('q', query);
-    url.searchParams.set('key', this.tenorApiKey);
-    url.searchParams.set('limit', String(limit));
-    url.searchParams.set('media_filter', 'gif');
-
-    const res = await fetch(url.toString());
-    if (!res.ok) {
-      throw new Error(`Tenor API error: ${res.status} ${res.statusText}`);
-    }
-
-    const data = await res.json() as any;
-    return (data.results ?? []).map((r: any) => ({
-      id: r.id,
-      title: r.title || r.content_description || '',
-      url: r.media_formats?.gif?.url ?? r.url ?? '',
-      previewUrl: r.media_formats?.tinygif?.url ?? r.media_formats?.gif?.url ?? '',
-    }));
-  }
 }

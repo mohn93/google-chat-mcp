@@ -39,7 +39,6 @@ async function main() {
     .option('--credentials-path <path>', 'Path to OAuth credentials file', './credentials.json')
     .option('--token-path <path>', 'Path to token file', './token.json')
     .option('--disable-token-saving', 'Do not persist tokens to disk', false)
-    .option('--tenor-api-key <key>', 'Tenor API key for GIF search (free from Google Cloud Console)')
     .parse();
 
   const opts = program.opts();
@@ -50,7 +49,7 @@ async function main() {
     disableTokenSaving: opts.disableTokenSaving,
   });
 
-  const client = GoogleChatClient.fromAuth(auth, opts.tenorApiKey);
+  const client = GoogleChatClient.fromAuth(auth);
   const server = createServer(client);
 
   if (opts.transport === 'http') {
