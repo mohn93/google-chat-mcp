@@ -370,22 +370,26 @@ describe('GoogleChatClient', () => {
     });
   });
 
-  describe('uploadAttachment', () => {
-    it('uploads a file to a space', async () => {
+  describe('sendMessageWithAttachment', () => {
+    it('uploads file and creates message with attachment', async () => {
       vi.spyOn(fs, 'existsSync').mockReturnValue(true);
       vi.spyOn(fs, 'createReadStream').mockReturnValue({ pipe: vi.fn() } as any);
       mockApi.media.upload.mockResolvedValue({
-        data: { name: 'spaces/s1/messages/m1' },
+        data: { attachmentDataRef: { resourceName: 'media/123' } },
       });
-      await client.uploadAttachment('spaces/s1', '/tmp/test.png');
-      const call = mockApi.media.upload.mock.calls[0][0];
-      expect(call.parent).toBe('spaces/s1');
+      mockApi.spaces.messages.create.mockResolvedValue({
+        data: { name: 'spaces/s1/messages/m2', text: 'hello' },
+      });
+      const result = await client.sendMessageWithAttachment('spaces/s1', '/tmp/test.png', 'hello');
+      expect(mockApi.media.upload.mock.calls[0][0].parent).toBe('spaces/s1');
+      expect(mockApi.spaces.messages.create).toHaveBeenCalled();
+      expect(result.name).toBe('spaces/s1/messages/m2');
       vi.restoreAllMocks();
     });
 
     it('throws when file does not exist', async () => {
       vi.spyOn(fs, 'existsSync').mockReturnValue(false);
-      await expect(client.uploadAttachment('spaces/s1', '/tmp/missing.png')).rejects.toThrow(
+      await expect(client.sendMessageWithAttachment('spaces/s1', '/tmp/missing.png')).rejects.toThrow(
         'File not found: /tmp/missing.png'
       );
       expect(mockApi.media.upload).not.toHaveBeenCalled();

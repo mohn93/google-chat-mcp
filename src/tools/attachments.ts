@@ -11,11 +11,12 @@ export function registerAttachmentTools(server: McpServer, client: GoogleChatCli
     return { content: [{ type: 'text', text: JSON.stringify(attachment, null, 2) }] };
   }));
 
-  server.tool('upload_attachment', 'Upload a file attachment to a Google Chat space', {
+  server.tool('upload_attachment', 'Upload a file and send it as a message in a Google Chat space', {
     spaceName: z.string().describe('The resource name of the space'),
     filePath: z.string().describe('Absolute path to the file to upload'),
-  }, withErrorHandler(async ({ spaceName, filePath }) => {
-    const result = await client.uploadAttachment(spaceName, filePath);
-    return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+    text: z.string().optional().describe('Optional message text to accompany the attachment'),
+  }, withErrorHandler(async ({ spaceName, filePath, text }) => {
+    const message = await client.sendMessageWithAttachment(spaceName, filePath, text);
+    return { content: [{ type: 'text', text: JSON.stringify(message, null, 2) }] };
   }));
 }

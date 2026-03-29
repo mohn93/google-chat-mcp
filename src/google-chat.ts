@@ -277,14 +277,36 @@ export class GoogleChatClient {
     return res.data;
   }
 
-  async uploadAttachment(spaceName: string, filePath: string): Promise<chat_v1.Schema$UploadAttachmentResponse> {
+  async sendMessageWithAttachment(
+    spaceName: string,
+    filePath: string,
+    text?: string
+  ): Promise<chat_v1.Schema$Message> {
     if (!fs.existsSync(filePath)) {
       throw new Error(`File not found: ${filePath}`);
     }
-    const res = await this.chat.media.upload({
+
+    // Step 1: Upload the file
+    const uploadRes = await this.chat.media.upload({
       parent: spaceName,
       requestBody: { filename: path.basename(filePath) },
       media: { body: fs.createReadStream(filePath) },
+    });
+
+    const attachmentDataRef = (uploadRes.data as any).attachmentDataRef;
+
+    // Step 2: Create a message with the uploaded attachment
+    const res = await this.chat.spaces.messages.create({
+      parent: spaceName,
+      requestBody: {
+        text: text ?? '',
+        attachment: [
+          {
+            contentType: 'application/octet-stream',
+            attachmentDataRef,
+          },
+        ],
+      },
     });
     return res.data;
   }

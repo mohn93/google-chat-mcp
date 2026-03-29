@@ -12,8 +12,9 @@ function createMockClient() {
       contentType: 'image/png',
       downloadUri: 'https://example.com/file.png',
     }),
-    uploadAttachment: vi.fn().mockResolvedValue({
-      attachmentDataRef: { resourceName: 'media/upload123' },
+    sendMessageWithAttachment: vi.fn().mockResolvedValue({
+      name: 'spaces/s1/messages/m2',
+      text: 'Here is the file',
     }),
   } as unknown as GoogleChatClient;
 }
@@ -45,13 +46,13 @@ describe('Attachment Tools', () => {
     expect(text).toContain('https://example.com/file.png');
   });
 
-  it('upload_attachment calls uploadAttachment with spaceName and filePath', async () => {
+  it('upload_attachment sends a message with the file attached', async () => {
     const result = await mcpClient.callTool({
       name: 'upload_attachment',
-      arguments: { spaceName: 'spaces/s1', filePath: '/tmp/file.png' },
+      arguments: { spaceName: 'spaces/s1', filePath: '/tmp/file.png', text: 'Here is the file' },
     });
-    expect(mockChatClient.uploadAttachment).toHaveBeenCalledWith('spaces/s1', '/tmp/file.png');
+    expect(mockChatClient.sendMessageWithAttachment).toHaveBeenCalledWith('spaces/s1', '/tmp/file.png', 'Here is the file');
     const text = (result.content as any)[0].text;
-    expect(text).toContain('media/upload123');
+    expect(text).toContain('spaces/s1/messages/m2');
   });
 });
